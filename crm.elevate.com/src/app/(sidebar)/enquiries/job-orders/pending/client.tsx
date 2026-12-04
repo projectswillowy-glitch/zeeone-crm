@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { PageContainer, PageHeader } from '@/components/ui/page-header';
 import { Button } from '@/components/ui/button';
+import { DataTablePagination } from '@/components/ui/data-table-pagination';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -141,6 +142,11 @@ export default function PendingJobOrdersClient({
       });
 
       if (result.success) {
+        const lastPage = Math.max(1, result.pagination?.pages ?? 1);
+        if (currentPage > lastPage) {
+          setCurrentPage(lastPage);
+          return;
+        }
         const data = (result.data as JobOrder[]) || [];
         setJobOrders(data);
         setPagination(result.pagination || null);
@@ -230,13 +236,19 @@ export default function PendingJobOrdersClient({
             placeholder="Search by job name or ID..."
             className="pl-9 h-9 text-xs bg-background"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setCurrentPage(1);
+            }}
           />
         </div>
 
         {isAdmin && (
           <div className="w-full sm:w-[200px]">
-            <Select value={selectedBranch} onValueChange={setSelectedBranch}>
+            <Select value={selectedBranch} onValueChange={(value) => {
+              setSelectedBranch(value);
+              setCurrentPage(1);
+            }}>
               <SelectTrigger className="h-9 text-xs">
                 <SelectValue placeholder="All Branches" />
               </SelectTrigger>
@@ -262,6 +274,18 @@ export default function PendingJobOrdersClient({
         </CardHeader>
         <CardContent className="p-0">
           {filteredJobOrdersTable(isLoading, jobOrders, isMobile, pagination, isAdmin, isManager, handleViewJobOrder, handleDeleteJobOrder, formatDate)}
+          {pagination && (
+            <div className="border-t border-border/60 px-4">
+              <DataTablePagination
+                currentPage={currentPage}
+                totalPages={pagination.pages}
+                totalRecords={pagination.total}
+                pageSize={pagination.limit}
+                onPageChange={setCurrentPage}
+                isLoading={isLoading}
+              />
+            </div>
+          )}
         </CardContent>
       </Card>
     </PageContainer>
