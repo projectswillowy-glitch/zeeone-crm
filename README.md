@@ -22,3 +22,4 @@ cd crm.elevate.com
 pnpm install
 pnpm dev
 ```
+"# zeeone-crm" 
