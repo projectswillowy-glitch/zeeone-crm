@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, use } from 'react';
 import { useRouter } from 'next/navigation';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -13,22 +13,14 @@ import {
     DialogFooter,
     DialogHeader,
     DialogTitle,
-    DialogTrigger,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
-import {
-    Popover,
-    PopoverContent,
-    PopoverTrigger,
-} from '@/components/ui/popover';
-import { Calendar } from '@/components/ui/calendar';
-import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
+import { FollowUpDateTimePicker } from '@/components/follow-up/date-time-picker';
 import {
     Form,
     FormControl,
-    FormDescription,
     FormField,
     FormItem,
     FormLabel,
@@ -36,29 +28,24 @@ import {
 } from '@/components/ui/form';
 
 import {
-    ArrowLeft,
     CheckCircle,
-    XCircle,
     User as UserIcon,
     Phone,
     Mail,
     MapPin,
     Calendar as CalendarIcon,
     Briefcase,
-    ExternalLink,
     MessageSquare,
     Clock,
     PhoneCall,
     CalendarPlus,
-    UserPlus,
-    Edit2,
-    TrendingUp,
-    Building,
     GraduationCap,
     Activity,
     ArrowUpCircle,
     MessageCircle,
-    Star
+    Star,
+    Loader2,
+    ClipboardList
 } from 'lucide-react';
 import { getJobLead, updateJobLeadStatus } from '@/server/actions/job-order';
 import { createFollowUp } from '@/server/actions/follow-up';
@@ -74,9 +61,10 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useAction } from 'next-safe-action/hooks';
 import { EnquiryActivity, ActivityType } from '@/types/enquiry-activity';
-import { FollowUp, CallLog, EnquiryStatus, Enquiry } from '@/types/enquiry';
+import { FollowUp, CallLog, Enquiry } from '@/types/enquiry';
 import { EnquiryFormDialog } from '@/components/enquiry/enquiry-form-dialog';
 import { StatusUpdateDialog } from '@/components/enquiry/status-update-dialog';
+import { SiteSurveyNotice } from '@/components/enquiry/site-survey-notice';
 
 // Form schemas
 const followUpSchema = z.object({
@@ -312,7 +300,14 @@ export default function JobLeadDetailPage({ params }: { params: Promise<{ jobOrd
 
     const getStatusColor = (status: string) => {
         const statusConfig = ENQUIRY_STATUS_OPTIONS.find((s) => s.value === status);
-        return statusConfig?.color || 'gray';
+        const tones: Record<string, string> = {
+            blue: 'border-blue-200 bg-blue-50 text-blue-800 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300',
+            yellow: 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300',
+            orange: 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300',
+            green: 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300',
+            red: 'border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300',
+        };
+        return tones[statusConfig?.color || ''] || 'border-border bg-muted text-muted-foreground';
     };
 
     const formatDate = (dateString: string | Date) => {
@@ -327,7 +322,7 @@ export default function JobLeadDetailPage({ params }: { params: Promise<{ jobOrd
 
     const calculateDaysInPipeline = (createdAt: string | Date) => {
         const days = Math.floor((Date.now() - new Date(createdAt).getTime()) / (1000 * 60 * 60 * 24));
-        return days;
+        return Math.max(0, days);
     };
 
     // Activity helper functions
@@ -349,15 +344,15 @@ export default function JobLeadDetailPage({ params }: { params: Promise<{ jobOrd
     const getActivityColor = (type: ActivityType) => {
         switch (type) {
             case ActivityType.STATUS_CHANGE:
-                return 'blue';
+                return 'bg-blue-500/10 text-blue-700 dark:text-blue-300';
             case ActivityType.FOLLOW_UP:
-                return 'green';
+                return 'bg-primary/10 text-primary';
             case ActivityType.CALL_LOG:
-                return 'purple';
+                return 'bg-violet-500/10 text-violet-700 dark:text-violet-300';
             case ActivityType.ENROLLMENT_DIRECT:
-                return 'orange';
+                return 'bg-amber-500/10 text-amber-700 dark:text-amber-300';
             default:
-                return 'gray';
+                return 'bg-muted text-muted-foreground';
         }
     };
 
@@ -439,261 +434,136 @@ export default function JobLeadDetailPage({ params }: { params: Promise<{ jobOrd
 
     if (isLoading) {
         return (
-            <div className="flex items-center justify-center p-8 h-full min-h-[500px]">
-                <div className="flex flex-col items-center gap-2">
-                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-                    <div className="text-muted-foreground">Loading job lead details...</div>
+            <div role="status" aria-label="Loading job lead details" className="@container/main mx-auto flex w-full min-w-0 max-w-[1150px] flex-1 flex-col gap-5 px-5 py-1.5 pb-24 sm:p-4 sm:pb-24 md:p-6">
+                <div aria-hidden="true" className="space-y-5 motion-safe:animate-pulse">
+                    <div className="flex items-center gap-2">
+                        <div className="h-4 w-20 rounded bg-muted" />
+                        <div className="h-4 w-28 rounded bg-muted" />
+                        <div className="h-4 w-16 rounded bg-muted" />
+                    </div>
+                    <div className="space-y-4">
+                        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                            <div className="space-y-2">
+                                <div className="h-8 w-52 max-w-full rounded bg-muted" />
+                                <div className="flex gap-2"><div className="h-7 w-20 rounded-full bg-muted" /><div className="h-7 w-32 rounded-full bg-muted" /></div>
+                            </div>
+                            <div className="flex flex-wrap gap-2">{[24, 28, 32].map(width => <div key={width} style={{ width: `${width / 4}rem` }} className="h-9 rounded-md bg-muted" />)}</div>
+                        </div>
+                        <div className="h-4 w-60 max-w-full rounded bg-muted" />
+                    </div>
+                    <div className="flex flex-wrap gap-x-6 gap-y-2 border-y py-3">
+                        {[28, 20, 24, 44].map(width => <div key={width} style={{ width: `${width / 4}rem` }} className="h-5 max-w-full rounded bg-muted" />)}
+                    </div>
+                    <div className="flex flex-wrap gap-2">{[28, 24, 26, 30, 32].map(width => <div key={width} style={{ width: `${width / 4}rem` }} className="h-9 rounded-md bg-muted" />)}</div>
+                    <div className="flex h-11 items-center gap-8 border-b px-4">
+                        {[20, 16, 12].map(width => <div key={width} style={{ width: `${width / 4}rem` }} className="h-4 rounded bg-muted" />)}
+                    </div>
+                    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(280px,0.65fr)]">
+                        <div className="min-w-0 space-y-7">
+                            <div>
+                                <div className="mb-4 mt-2 h-5 w-40 rounded bg-muted" />
+                                <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+                                    {[0, 1, 2, 3].map(item => <div key={item} className="space-y-2"><div className="h-4 w-24 rounded bg-muted" /><div className="h-5 w-40 max-w-full rounded bg-muted" /></div>)}
+                                </div>
+                            </div>
+                            <div>
+                                <div className="mb-4 mt-2 h-5 w-32 rounded bg-muted" />
+                                <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
+                                    {[0, 1, 2, 3].map(item => <div key={item} className="space-y-2"><div className="h-4 w-20 rounded bg-muted" /><div className="h-5 w-28 rounded bg-muted" /></div>)}
+                                </div>
+                            </div>
+                        </div>
+                        <div className="min-w-0 lg:border-l lg:pl-6">
+                            <div className="mb-4 mt-2 h-5 w-24 rounded bg-muted" />
+                            <div className="space-y-5">
+                                <div className="space-y-2"><div className="h-5 w-40 max-w-full rounded bg-muted" /><div className="h-4 w-full rounded bg-muted" /><div className="h-4 w-2/3 rounded bg-muted" /></div>
+                                <div className="space-y-4 border-t pt-5">{[0, 1].map(item => <div key={item} className="space-y-2"><div className="h-4 w-24 rounded bg-muted" /><div className="h-5 w-32 rounded bg-muted" /></div>)}</div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
+                <span className="sr-only">Loading job lead details...</span>
             </div>
         );
     }
 
     if (!jobLead) {
-        return null;
+        return <div className="mx-auto flex max-w-lg flex-col items-center gap-4 px-6 py-20 text-center">
+            <Briefcase className="size-8 text-muted-foreground" />
+            <h1 className="text-xl font-semibold">Lead details unavailable</h1>
+            <p className="text-sm text-muted-foreground">We couldn’t load this lead. Try again or return to the job order.</p>
+            <div className="flex flex-wrap justify-center gap-2"><Button onClick={fetchJobLead}>Try again</Button><Button asChild variant="outline"><Link href={`/enquiries/job-orders/${jobOrderId}`}>View job order</Link></Button></div>
+        </div>;
     }
 
-    const enquiry = jobLead.lead; // Convenience alias
+    const enquiry = jobLead.lead;
+    const timeline = getAllActivities();
+    const phoneDigits = enquiry.phone.replace(/[^0-9]/g, '');
+    const whatsappUrl = `https://wa.me/${phoneDigits.length === 10 ? `91${phoneDigits}` : phoneDigits}`;
 
     return (
-        <div className="@container/main flex flex-1 flex-col gap-2.5 px-5 py-1.5 sm:gap-6 sm:p-4 md:p-6 mb-20 md:mb-0">
-            {/* Enhanced Header - Merged with Job Context */}
-            <div className="relative overflow-hidden rounded-lg bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-950 dark:to-indigo-950">
-                <div className="relative z-10 p-4 sm:p-6">
-                    <div className="flex flex-col gap-4">
-                        {/* Top Nav Row */}
-                        <div className="flex items-center justify-between">
-                            <Button variant="outline" size="sm" onClick={() => router.back()} className="gap-2">
-                                <ArrowLeft className="h-4 w-4" />
-                                Back to Job Order
+        <div className="@container/main mx-auto flex w-full min-w-0 max-w-[1150px] flex-1 flex-col gap-5 px-5 py-1.5 pb-24 sm:p-4 sm:pb-24 md:p-6">
+            <nav aria-label="Breadcrumb" className="flex min-w-0 flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                <Link href="/enquiries/job-orders" className="transition-colors hover:text-foreground">Job orders</Link>
+                <span aria-hidden="true">/</span>
+                <Link href={`/enquiries/job-orders/${jobOrderId}`} className="max-w-64 truncate transition-colors hover:text-foreground">{jobLead.job.name}</Link>
+                <span aria-hidden="true">/</span>
+                <span className="text-foreground">Lead details</span>
+            </nav>
+
+            <section className="space-y-4">
+                <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                    <div className="flex min-w-0 items-start gap-4">
+                        <div className="min-w-0 space-y-2">
+                            <h1 className="break-words text-2xl font-semibold tracking-tight">{enquiry.candidateName}</h1>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <Badge variant="outline" className={cn('gap-1.5 px-2.5 py-1', jobLead.status === 'PENDING'
+                                    ? 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300'
+                                    : 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300')}>
+                                    {jobLead.status === 'PENDING' ? <Clock className="size-3.5" /> : <CheckCircle className="size-3.5" />}
+                                    {jobLead.status === 'PENDING' ? 'Pending' : 'Closed'}
+                                </Badge>
+                                <Badge variant="outline" className={cn('px-2.5 py-1', getStatusColor(enquiry.status))}>
+                                    Enquiry: {ENQUIRY_STATUS_OPTIONS.find(opt => opt.value === enquiry.status)?.label || enquiry.status}
+                                </Badge>
+                            </div>
+                        </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Button asChild variant="outline"><a href={`tel:${enquiry.phone}`}><Phone className="size-4" />Call lead</a></Button>
+                        <Button asChild variant="outline"><a href={whatsappUrl} target="_blank" rel="noopener noreferrer"><MessageCircle className="size-4" />WhatsApp</a></Button>
+                        {jobLead.status === 'PENDING' && (
+                            <Button onClick={handleJobStatusChange} disabled={isUpdatingStatus}>
+                                {isUpdatingStatus ? <Loader2 className="size-4 animate-spin" /> : <CheckCircle className="size-4" />}
+                                {isUpdatingStatus ? 'Closing…' : 'Mark as closed'}
                             </Button>
-
-                            {/* Job Order Context Badge */}
-                            <div className="hidden md:flex items-center gap-2 bg-background/50 p-1.5 rounded-full px-3 text-xs border backdrop-blur-sm">
-                                <Briefcase className="h-3.5 w-3.5 text-primary" />
-                                <span className="text-muted-foreground">Job Order:</span>
-                                <span className="font-medium text-foreground">{jobLead.job.name}</span>
-                            </div>
-                        </div>
-
-                        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between mt-2">
-                            <div className="flex items-start gap-3 sm:items-center sm:gap-4">
-                                <div className="min-w-0 flex-1">
-                                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
-                                        <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100 sm:text-3xl">
-                                            {enquiry.candidateName}
-                                        </h1>
-                                        {/* Job Lead Status Badge */}
-                                        <Badge
-                                            variant={jobLead.status === 'PENDING' ? 'outline' : 'default'}
-                                            className={jobLead.status === 'PENDING'
-                                                ? 'w-fit border-orange-200 bg-orange-50 text-orange-700'
-                                                : 'w-fit bg-green-600'
-                                            }
-                                        >
-                                            Lead Status: {jobLead.status}
-                                        </Badge>
-                                        {/* Enquiry Status Badge */}
-                                        <Badge className={cn('w-fit', getStatusColor(enquiry.status))}>
-                                            Enquiry: {ENQUIRY_STATUS_OPTIONS.find((opt) => opt.value === enquiry.status)?.label ||
-                                                enquiry.status}
-                                        </Badge>
-                                    </div>
-                                    <p className="mt-1 text-sm text-gray-600 dark:text-gray-400 sm:text-base">
-                                        Created {formatDate(enquiry.createdAt)} • Via {enquiry.enquirySource?.name || 'Unknown'}
-                                    </p>
-                                </div>
-                            </div>
-
-                            {/* Quick Action Buttons */}
-                            <div className="relative z-20 flex flex-wrap gap-2">
-                                {/* Mark as Closed Button */}
-                                {/* Mark as Closed Button */}
-                                {jobLead.status === 'PENDING' && (
-                                    <Button
-                                        size="sm"
-                                        className="bg-green-600 hover:bg-green-700 text-white shadow-md animate-in zoom-in duration-300"
-                                        onClick={handleJobStatusChange}
-                                        disabled={isUpdatingStatus}
-                                    >
-                                        {isUpdatingStatus ? (
-                                            <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
-                                        ) : (
-                                            <CheckCircle className="mr-2 h-4 w-4" />
-                                        )}
-                                        Mark as Closed
-                                    </Button>
-                                )}
-
-                                <Link href={`tel:${enquiry.phone}`} className="relative z-30">
-                                    <Button size="sm" variant="outline" className="flex items-center gap-2">
-                                        <Phone className="h-4 w-4" />
-                                        <span className="hidden sm:inline">Call</span>
-                                    </Button>
-                                </Link>
-                                <Link
-                                    href={`https://wa.me/91${enquiry.phone.replace(/[^0-9]/g, '')}`}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="relative z-30"
-                                >
-                                    <Button
-                                        size="sm"
-                                        variant="outline"
-                                        className="flex items-center gap-2 text-green-600 hover:text-green-700"
-                                    >
-                                        <MessageCircle className="h-4 w-4" />
-                                        <span className="hidden sm:inline">WhatsApp</span>
-                                    </Button>
-                                </Link>
-                            </div>
-                        </div>
+                        )}
                     </div>
                 </div>
-
-                {/* Decorative Background - Lower z-index */}
-                <div className="absolute inset-0 z-0 bg-grid-white/[0.02] bg-[size:60px_60px]" />
-                <div className="absolute right-0 top-0 z-0 -translate-y-12 translate-x-12 transform">
-                    <div className="h-32 w-32 rounded-full bg-gradient-to-br from-blue-200 to-indigo-200 opacity-20 dark:from-blue-800 dark:to-indigo-800" />
+                <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted-foreground">
+                    <span className="inline-flex items-center gap-2"><CalendarIcon className="size-4 shrink-0" />Created {formatDate(enquiry.createdAt)}</span>
                 </div>
+            </section>
+
+            <div className="flex flex-wrap gap-x-6 gap-y-2 border-y py-3 text-sm text-muted-foreground">
+                <span><strong className="font-medium text-foreground">{calculateDaysInPipeline(enquiry.createdAt)}</strong> days in pipeline</span>
+                <span><strong className="font-medium text-foreground">{enquiry.followUps?.length || 0}</strong> follow-ups</span>
+                <span><strong className="font-medium text-foreground">{enquiry.callLogs?.length || 0}</strong> calls logged</span>
+                <span>Last contact: <span className="text-foreground">{enquiry.lastContactDate ? format(new Date(enquiry.lastContactDate), 'dd MMM yyyy') : 'Not contacted'}</span></span>
             </div>
 
-            {/* Enhanced Key Stats */}
-            <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-                <Card className="overflow-hidden border-0 bg-gradient-to-br from-blue-50 to-blue-100 shadow-md dark:from-blue-950 dark:to-blue-900">
-                    <CardContent className="p-4 sm:p-6">
-                        <div className="flex items-center justify-between">
-                            <div>
-                                <p className="text-2xl font-bold text-blue-700 dark:text-blue-300 sm:text-3xl">
-                                    {calculateDaysInPipeline(enquiry.createdAt)}
-                                </p>
-                                <p className="text-xs font-medium text-blue-600 dark:text-blue-400 sm:text-sm">
-                                    Days in Pipeline
-                                </p>
-                            </div>
-                            <div className="rounded-full bg-blue-200 p-2 dark:bg-blue-800">
-                                <Clock className="h-4 w-4 text-blue-700 dark:text-blue-300 sm:h-5 sm:w-5" />
-                            </div>
-                        </div>
-                    </CardContent>
-                </Card>
-
-                <Card className="overflow-hidden border-0 bg-gradient-to-br from-green-50 to-green-100 shadow-md dark:from-green-950 dark:to-green-900">
-                    <CardContent className="p-4 sm:p-6">
-                        <div className="flex items-center justify-between">
-                            <div>
-                                <p className="text-2xl font-bold text-green-700 dark:text-green-300 sm:text-3xl">
-                                    {enquiry.followUps?.length || 0}
-                                </p>
-                                <p className="text-xs font-medium text-green-600 dark:text-green-400 sm:text-sm">
-                                    Follow-ups
-                                </p>
-                            </div>
-                            <div className="rounded-full bg-green-200 p-2 dark:bg-green-800">
-                                <CalendarIcon className="h-4 w-4 text-green-700 dark:text-green-300 sm:h-5 sm:w-5" />
-                            </div>
-                        </div>
-                    </CardContent>
-                </Card>
-
-                <Card className="overflow-hidden border-0 bg-gradient-to-br from-purple-50 to-purple-100 shadow-md dark:from-purple-950 dark:to-purple-900">
-                    <CardContent className="p-4 sm:p-6">
-                        <div className="flex items-center justify-between">
-                            <div>
-                                <p className="text-2xl font-bold text-purple-700 dark:text-purple-300 sm:text-3xl">
-                                    {enquiry.callLogs?.length || 0}
-                                </p>
-                                <p className="text-xs font-medium text-purple-600 dark:text-purple-400 sm:text-sm">
-                                    Call Logs
-                                </p>
-                            </div>
-                            <div className="rounded-full bg-purple-200 p-2 dark:bg-purple-800">
-                                <PhoneCall className="h-4 w-4 text-purple-700 dark:text-purple-300 sm:h-5 sm:w-5" />
-                            </div>
-                        </div>
-                    </CardContent>
-                </Card>
-
-                <Card className="overflow-hidden border-0 bg-gradient-to-br from-orange-50 to-orange-100 shadow-md dark:from-orange-950 dark:to-orange-900">
-                    <CardContent className="p-4 sm:p-6">
-                        <div className="flex items-center justify-between">
-                            <div>
-                                <p className="text-lg font-bold text-orange-700 dark:text-orange-300 sm:text-xl">
-                                    {enquiry.lastContactDate
-                                        ? formatDate(enquiry.lastContactDate).split(',')[0]
-                                        : 'Never'}
-                                </p>
-                                <p className="text-xs font-medium text-orange-600 dark:text-orange-400 sm:text-sm">
-                                    Last Contact
-                                </p>
-                            </div>
-                            <div className="rounded-full bg-orange-200 p-2 dark:bg-orange-800">
-                                <MessageSquare className="h-4 w-4 text-orange-700 dark:text-orange-300 sm:h-5 sm:w-5" />
-                            </div>
-                        </div>
-                    </CardContent>
-                </Card>
-            </div>
-
-            {/* Enhanced Action Buttons */}
-            <Card className="border-0 bg-gray-50 dark:bg-gray-900/50">
-                <CardContent className="relative p-4 sm:p-6">
-                    <div className="space-y-4">
-                        <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
-                            Quick Actions
-                        </h3>
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                            <Link href={`/admissions?enquiryId=${enquiry.id}`} className="relative z-10 w-full">
-                                <Button
-                                    className="relative z-10 w-full cursor-pointer"
-                                    onClick={() => {
-                                        toast.info('Taking you to the pre-installation site survey form...');
-                                    }}
-                                >
-                                    Site Survey Form
-                                </Button>
-                            </Link>
-
-                            <Dialog open={isCallLogDialogOpen} onOpenChange={setIsCallLogDialogOpen}>
-                                <DialogTrigger asChild>
-                                    <Button variant="outline" className="relative z-10 w-full">
-                                        <PhoneCall className="mr-2 h-4 w-4" />
-                                        Log Call
-                                    </Button>
-                                </DialogTrigger>
-                            </Dialog>
-
-                            <Dialog open={isFollowUpDialogOpen} onOpenChange={setIsFollowUpDialogOpen}>
-                                <DialogTrigger asChild>
-                                    <Button variant="outline" className="relative z-10 w-full">
-                                        <CalendarPlus className="mr-2 h-4 w-4" />
-                                        Schedule Follow-up
-                                    </Button>
-                                </DialogTrigger>
-                            </Dialog>
-
-                            <EnquiryFormDialog mode="edit" enquiry={enquiry} onSuccess={fetchJobLead} />
-
-                            <StatusUpdateDialog
-                                enquiryId={enquiry.id}
-                                currentStatus={enquiry.status}
-                                candidateName={enquiry.candidateName}
-                                onSuccess={handleEnquiryStatusUpdateSuccess}
-                                open={isStatusDialogOpen}
-                                onOpenChange={setIsStatusDialogOpen}
-                                trigger={
-                                    <Button variant="outline" className="relative z-10 w-full">
-                                        <Edit2 className="mr-2 h-4 w-4" />
-                                        Update Status
-                                    </Button>
-                                }
-                            />
-
-                        </div>
-                    </div>
-                </CardContent>
-            </Card>
+            <section aria-label="Lead actions" className="flex flex-wrap gap-2 [&_button]:h-9">
+                <Button asChild size="sm"><Link href={`/admissions?enquiryId=${enquiry.id}`}><ClipboardList className="size-4" />Site survey</Link></Button>
+                <Button size="sm" variant="outline" onClick={() => setIsCallLogDialogOpen(true)}><PhoneCall className="size-4" />Log call</Button>
+                <Button size="sm" variant="outline" onClick={() => setIsFollowUpDialogOpen(true)}><CalendarPlus className="size-4" />Follow-up</Button>
+                <EnquiryFormDialog mode="edit" enquiry={enquiry} onSuccess={fetchJobLead} />
+                <StatusUpdateDialog enquiryId={enquiry.id} currentStatus={enquiry.status} candidateName={enquiry.candidateName}
+                    onSuccess={handleEnquiryStatusUpdateSuccess} open={isStatusDialogOpen} onOpenChange={setIsStatusDialogOpen}
+                    trigger={<Button size="sm" variant="outline">Update status</Button>} />
+            </section>
 
             {/* Call Log Dialog Content */}
+            <SiteSurveyNotice enquiry={enquiry} />
             <Dialog open={isCallLogDialogOpen} onOpenChange={setIsCallLogDialogOpen}>
                 <DialogContent>
                     <DialogHeader>
@@ -765,59 +635,9 @@ export default function JobLeadDetailPage({ params }: { params: Promise<{ jobOrd
                                 render={({ field }) => (
                                     <FormItem className="flex flex-col">
                                         <FormLabel>Schedule Date & Time</FormLabel>
-                                        <Popover>
-                                            <PopoverTrigger asChild>
-                                                <FormControl>
-                                                    <Button
-                                                        variant={"outline"}
-                                                        className={cn(
-                                                            "w-full pl-3 text-left font-normal",
-                                                            !field.value && "text-muted-foreground"
-                                                        )}
-                                                    >
-                                                        {field.value ? (
-                                                            format(field.value, "MM/dd/yyyy h:mm aa")
-                                                        ) : (
-                                                            <span>Pick a date</span>
-                                                        )}
-                                                        <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
-                                                    </Button>
-                                                </FormControl>
-                                            </PopoverTrigger>
-                                            <PopoverContent className="w-auto p-0" align="start">
-                                                {/* Simplified Calendar - Full replication from Enquiry page recommended but abbreviated for speed here unless requested */}
-                                                <Calendar
-                                                    mode="single"
-                                                    selected={field.value}
-                                                    onSelect={(date) => {
-                                                        if (date) {
-                                                            // Default time logic 
-                                                            const now = new Date();
-                                                            date.setHours(now.getHours() + 1);
-                                                            date.setMinutes(0);
-                                                            field.onChange(date);
-                                                        }
-                                                    }}
-                                                    initialFocus
-                                                />
-                                                <div className="p-3 border-t">
-                                                    {/* Simple time picker fallback */}
-                                                    <Input
-                                                        type="time"
-                                                        className="w-full"
-                                                        onChange={(e) => {
-                                                            if (field.value && e.target.value) {
-                                                                const [h, m] = e.target.value.split(':').map(Number);
-                                                                const newDate = new Date(field.value);
-                                                                newDate.setHours(h);
-                                                                newDate.setMinutes(m);
-                                                                field.onChange(newDate);
-                                                            }
-                                                        }}
-                                                    />
-                                                </div>
-                                            </PopoverContent>
-                                        </Popover>
+                                        <FormControl>
+                                          <FollowUpDateTimePicker value={field.value} onChange={field.onChange} onBlur={field.onBlur} ref={field.ref} />
+                                        </FormControl>
                                         <FormMessage />
                                     </FormItem>
                                 )}
@@ -851,348 +671,123 @@ export default function JobLeadDetailPage({ params }: { params: Promise<{ jobOrd
                 </DialogContent>
             </Dialog>
 
-            {/* Enhanced Tabs */}
-            <Tabs defaultValue="overview" className="w-full">
-                <TabsList className="grid w-full grid-cols-3 bg-gray-100 dark:bg-gray-800">
-                    <TabsTrigger
-                        value="overview"
-                        className="flex items-center gap-2 data-[state=active]:bg-white dark:data-[state=active]:bg-gray-700"
-                    >
-                        <Activity className="h-4 w-4" />
-                        <span className="hidden sm:inline">Overview</span>
-                    </TabsTrigger>
-                    <TabsTrigger
-                        value="activity"
-                        className="flex items-center gap-2 data-[state=active]:bg-white dark:data-[state=active]:bg-gray-700"
-                    >
-                        <Clock className="h-4 w-4" />
-                        <span className="hidden sm:inline">Activity</span>
-                    </TabsTrigger>
-                    <TabsTrigger
-                        value="notes"
-                        className="flex items-center gap-2 data-[state=active]:bg-white dark:data-[state=active]:bg-gray-700"
-                    >
-                        <MessageSquare className="h-4 w-4" />
-                        <span className="hidden sm:inline">Notes</span>
-                    </TabsTrigger>
+            <Tabs defaultValue="overview" className="min-w-0 gap-5">
+                <TabsList aria-label="Lead information" className="h-11 w-full justify-start rounded-none border-b bg-transparent p-0">
+                    <TabsTrigger value="overview" className="h-11 flex-none gap-2 rounded-none border-0 border-b-2 border-transparent px-4 text-muted-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none dark:data-[state=active]:bg-transparent dark:data-[state=active]:border-primary">Overview</TabsTrigger>
+                    <TabsTrigger value="activity" className="h-11 flex-none gap-2 rounded-none border-0 border-b-2 border-transparent px-4 text-muted-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none dark:data-[state=active]:bg-transparent dark:data-[state=active]:border-primary">Activity <span className="text-xs tabular-nums text-muted-foreground">{timeline.length}</span></TabsTrigger>
+                    <TabsTrigger value="notes" className="h-11 flex-none gap-2 rounded-none border-0 border-b-2 border-transparent px-4 text-muted-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none dark:data-[state=active]:bg-transparent dark:data-[state=active]:border-primary">Notes</TabsTrigger>
                 </TabsList>
 
-                <TabsContent value="overview" className="space-y-4 sm:space-y-6">
-                    <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-2">
-                        {/* Enhanced Contact Information */}
-                        <Card className="overflow-hidden p-0">
-                            <CardHeader className="bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-950 dark:to-indigo-950 pt-6 pb-4">
-                                <CardTitle className="flex items-center gap-2">
-                                    <div className="rounded-full bg-blue-100 p-2 dark:bg-blue-900">
-                                        <Phone className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-                                    </div>
-                                    Contact Information
-                                </CardTitle>
-                            </CardHeader>
-                            <CardContent className="space-y-4 p-4 sm:p-6">
-                                <div className="flex items-center justify-between rounded-lg bg-gray-50 p-3 dark:bg-gray-800">
-                                    <div className="flex items-center gap-3">
-                                        <Phone className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-                                        <span className="font-medium">{enquiry.phone}</span>
-                                    </div>
-                                    <div className="flex gap-2">
-                                        <Link href={`tel:${enquiry.phone}`} className="relative z-10">
-                                            <Button size="sm" variant="outline" className="h-8 w-8 p-0">
-                                                <Phone className="h-3 w-3" />
-                                            </Button>
-                                        </Link>
-                                        <Link
-                                            href={`https://wa.me/91${enquiry.phone.replace(/[^0-9]/g, '')}`}
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            className="relative z-10"
-                                        >
-                                            <Button
-                                                size="sm"
-                                                variant="outline"
-                                                className="h-8 w-8 p-0 text-green-600 hover:text-green-700"
-                                            >
-                                                <MessageCircle className="h-3 w-3" />
-                                            </Button>
-                                        </Link>
-                                    </div>
+                <TabsContent value="overview">
+                    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(280px,0.65fr)]">
+                        <div className="min-w-0 space-y-7">
+                            <Card className="gap-0 rounded-none border-0 bg-transparent py-0 shadow-none">
+                                <CardHeader className="px-0 pb-4 pt-2"><CardTitle className="text-base">Contact information</CardTitle></CardHeader>
+                                <CardContent className="grid gap-x-6 gap-y-4 px-0 sm:grid-cols-2">
+                                    {[
+                                        { label: 'Primary phone', value: enquiry.phone, href: `tel:${enquiry.phone}`, icon: Phone },
+                                        { label: 'Alternate phone', value: enquiry.contact2, href: `tel:${enquiry.contact2}`, icon: Phone },
+                                        { label: 'Email address', value: enquiry.email, href: `mailto:${enquiry.email}`, icon: Mail },
+                                        { label: 'Address', value: enquiry.address, href: undefined, icon: MapPin },
+                                    ].filter(item => item.value).map(({ label, value, href }) => (
+                                        <div key={label} className="flex min-w-0 items-start gap-3">
+                                            <div className="min-w-0 flex-1"><p className="text-sm text-muted-foreground">{label}</p>
+                                                {href ? <a href={href} className="mt-1 block break-words text-base font-medium underline-offset-4 hover:text-primary hover:underline">{value}</a> : <p className="mt-1 whitespace-pre-wrap break-words text-base">{value}</p>}
+                                            </div>
+                                        </div>
+                                    ))}
+                                </CardContent>
+                            </Card>
+                            <Card className="gap-0 rounded-none border-0 bg-transparent py-0 shadow-none">
+                                <CardHeader className="px-0 pb-4 pt-2"><CardTitle className="text-base">Enquiry details</CardTitle></CardHeader>
+                                <CardContent className="px-0"><dl className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
+                                    {[
+                                        ['Source', enquiry.enquirySource?.name || 'Not specified'],
+                                        ['Branch', enquiry.branch?.name || 'Not specified'],
+                                        ['Assigned to', enquiry.assignedTo?.name || 'Unassigned'],
+                                        ['Required service', enquiry.requiredService?.name || 'Not specified'],
+                                        ...(enquiry.preferredCourse ? [['Preferred course', enquiry.preferredCourse.name]] : []),
+                                    ].map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-sm text-muted-foreground">{label}</dt><dd className="mt-1 break-words text-base font-medium">{value}</dd></div>)}
+                                </dl></CardContent>
+                            </Card>
+                        </div>
+                        <Card className="min-w-0 gap-0 rounded-none border-0 bg-transparent py-0 shadow-none lg:border-l lg:pl-6">
+                            <CardHeader className="px-0 pb-4 pt-2"><CardTitle className="flex items-center gap-2 text-base">Job order</CardTitle></CardHeader>
+                            <CardContent className="space-y-5 px-0">
+                                <div><Link href={`/enquiries/job-orders/${jobOrderId}`} className="break-words text-base font-medium underline-offset-4 hover:text-primary hover:underline">{jobLead.job.name}</Link>
+                                    {jobLead.job.description && <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground">{jobLead.job.description}</p>}
                                 </div>
-
-                                {enquiry.contact2 && (
-                                    <div className="flex items-center justify-between rounded-lg bg-gray-50 p-3 dark:bg-gray-800">
-                                        <div className="flex items-center gap-3">
-                                            <Phone className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-                                            <span className="font-medium">{enquiry.contact2}</span>
-                                        </div>
-                                        <div className="flex gap-2">
-                                            <Link href={`tel:${enquiry.contact2}`} className="relative z-10">
-                                                <Button size="sm" variant="outline" className="h-8 w-8 p-0">
-                                                    <Phone className="h-3 w-3" />
-                                                </Button>
-                                            </Link>
-                                        </div>
-                                    </div>
-                                )}
-
-                                {enquiry.email && (
-                                    <div className="flex items-center justify-between rounded-lg bg-gray-50 p-3 dark:bg-gray-800">
-                                        <div className="flex items-center gap-3">
-                                            <Mail className="h-4 w-4 text-purple-600 dark:text-purple-400" />
-                                            <span className="font-medium">{enquiry.email}</span>
-                                        </div>
-                                        <Link href={`mailto:${enquiry.email}`} className="relative z-10">
-                                            <Button size="sm" variant="outline" className="h-8 w-8 p-0">
-                                                <ExternalLink className="h-3 w-3" />
-                                            </Button>
-                                        </Link>
-                                    </div>
-                                )}
-
-                                {enquiry.address && (
-                                    <div className="rounded-lg bg-gray-50 p-3 dark:bg-gray-800">
-                                        <div className="flex items-start gap-3">
-                                            <MapPin className="h-4 w-4 text-orange-600 dark:text-orange-400 mt-1" />
-                                            <span className="text-sm leading-relaxed">{enquiry.address}</span>
-                                        </div>
-                                    </div>
-                                )}
-                            </CardContent>
-                        </Card>
-
-                        {/* Enhanced Enquiry Details */}
-                        <Card className="overflow-hidden p-0">
-                            <CardHeader className="bg-gradient-to-r from-green-50 to-emerald-50 dark:from-green-950 dark:to-emerald-950 pt-6 pb-4">
-                                <CardTitle className="flex items-center gap-2">
-                                    <div className="rounded-full bg-green-100 p-2 dark:bg-green-900">
-                                        <GraduationCap className="h-4 w-4 text-green-600 dark:text-green-400" />
-                                    </div>
-                                    Enquiry Details
-                                </CardTitle>
-                            </CardHeader>
-                            <CardContent className="space-y-4 p-4 sm:p-6">
-                                <div className="grid gap-4">
-                                    <div className="rounded-lg bg-gray-50 p-3 dark:bg-gray-800">
-                                        <div className="flex items-center gap-3">
-                                            <div className="rounded-full bg-blue-100 p-1 dark:bg-blue-900">
-                                                <TrendingUp className="h-3 w-3 text-blue-600 dark:text-blue-400" />
-                                            </div>
-                                            <div>
-                                                <p className="text-sm font-medium text-gray-900 dark:text-gray-100">
-                                                    Source
-                                                </p>
-                                                <p className="text-sm text-gray-600 dark:text-gray-400">
-                                                    {enquiry.enquirySource?.name}
-                                                </p>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <div className="rounded-lg bg-gray-50 p-3 dark:bg-gray-800">
-                                        <div className="flex items-center gap-3">
-                                            <div className="rounded-full bg-purple-100 p-1 dark:bg-purple-900">
-                                                <Building className="h-3 w-3 text-purple-600 dark:text-purple-400" />
-                                            </div>
-                                            <div>
-                                                <p className="text-sm font-medium text-gray-900 dark:text-gray-100">
-                                                    Branch
-                                                </p>
-                                                <p className="text-sm text-gray-600 dark:text-gray-400">
-                                                    {enquiry.branch?.name}
-                                                </p>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    {enquiry.preferredCourse && (
-                                        <div className="rounded-lg bg-gray-50 p-3 dark:bg-gray-800">
-                                            <div className="flex items-center gap-3">
-                                                <div className="rounded-full bg-green-100 p-1 dark:bg-green-900">
-                                                    <GraduationCap className="h-3 w-3 text-green-600 dark:text-green-400" />
-                                                </div>
-                                                <div>
-                                                    <p className="text-sm font-medium text-gray-900 dark:text-gray-100">
-                                                        Preferred Course
-                                                    </p>
-                                                    <p className="text-sm text-gray-600 dark:text-gray-400">
-                                                        {enquiry.preferredCourse.name}
-                                                    </p>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    )}
-
-                                    {enquiry.requiredService && (
-                                        <div className="rounded-lg bg-gray-50 p-3 dark:bg-gray-800">
-                                            <div className="flex items-center gap-3">
-                                                <div className="rounded-full bg-orange-100 p-1 dark:bg-orange-900">
-                                                    <MessageSquare className="h-3 w-3 text-orange-600 dark:text-orange-400" />
-                                                </div>
-                                                <div>
-                                                    <p className="text-sm font-medium text-gray-900 dark:text-gray-100">
-                                                        Required Service
-                                                    </p>
-                                                    <p className="text-sm text-gray-600 dark:text-gray-400">
-                                                        {enquiry.requiredService.name}
-                                                    </p>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    )}
-
-                                    {enquiry.assignedTo && (
-                                        <div className="rounded-lg bg-gray-50 p-3 dark:bg-gray-800">
-                                            <div className="flex items-center gap-3">
-                                                <div className="rounded-full bg-indigo-100 p-1 dark:bg-indigo-900">
-                                                    <UserIcon className="h-3 w-3 text-indigo-600 dark:text-indigo-400" />
-                                                </div>
-                                                <div>
-                                                    <p className="text-sm font-medium text-gray-900 dark:text-gray-100">
-                                                        Assigned To
-                                                    </p>
-                                                    <p className="text-sm text-gray-600 dark:text-gray-400">
-                                                        {enquiry.assignedTo.name}
-                                                    </p>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    )}
-                                </div>
+                                <dl className="space-y-4 border-t pt-5">
+                                    <div><dt className="text-sm text-muted-foreground">Job manager</dt><dd className="mt-1 break-words font-medium">{jobLead.job.manager?.name || 'Unassigned'}</dd></div>
+                                    <div><dt className="text-sm text-muted-foreground">Job branch</dt><dd className="mt-1 break-words font-medium">{jobLead.job.branch?.name || 'Not specified'}</dd></div>
+                                </dl>
                             </CardContent>
                         </Card>
                     </div>
                 </TabsContent>
 
-                <TabsContent value="activity" className="space-y-4 sm:space-y-6">
-                    <div className="space-y-4 sm:space-y-6">
-                        {/* Enhanced Unified Activity Timeline */}
-                        {isLoadingActivities || isFetchingActivities ? (
-                            <Card>
-                                <CardContent className="flex items-center justify-center py-8">
-                                    <div className="animate-spin rounded-full h-8 w-8 border-2 border-gray-300 border-t-blue-600" />
-                                    <span className="ml-2 text-gray-600 dark:text-gray-400">Loading activities...</span>
-                                </CardContent>
-                            </Card>
-                        ) : getAllActivities().length > 0 ? (
-                            <Card className="overflow-hidden p-0">
-                                <CardHeader className="bg-gradient-to-r from-gray-50 to-slate-50 dark:from-gray-950 dark:to-slate-950 pt-6 pb-4">
-                                    <CardTitle className="flex items-center gap-2">
-                                        <div className="rounded-full bg-gray-100 p-2 dark:bg-gray-900">
-                                            <Activity className="h-4 w-4 text-gray-600 dark:text-gray-400" />
-                                        </div>
-                                        Activity Timeline ({getAllActivities().length})
-                                    </CardTitle>
-                                </CardHeader>
-                                <CardContent className="p-4 sm:p-6">
-                                    <div className="space-y-4">
-                                        {getAllActivities().map((item) => {
-                                            // ... (Reuse timeline rendering logic same as Enquiry Detail but copied here for safety)
-                                            // Since logic is identical as EnquiryDetail, I'll inline a condensed version or reuse if possible in future refactors.
-                                            // For now, I'll render basic timeline items
-                                            const isActivity = item.type === 'activity';
-                                            const isFollowUp = item.type === 'followup';
-                                            const isCallLog = item.type === 'calllog';
-
-                                            let title = '';
-                                            let desc = '';
-                                            let color = 'gray';
-                                            let icon = Activity;
-
-                                            if (isActivity) {
-                                                const act = item.data as EnquiryActivity;
-                                                title = getActivityTitle(act);
-                                                desc = act.description || '';
-                                                color = getActivityColor(act.type);
-                                            } else if (isFollowUp) {
-                                                const fu = item.data as FollowUp;
-                                                title = 'Follow-up Scheduled';
-                                                desc = fu.notes || '';
-                                                color = 'green';
-                                                icon = CalendarIcon;
-                                            } else if (isCallLog) {
-                                                const cl = item.data as CallLog;
-                                                title = 'Call Logged';
-                                                desc = cl.outcome || '';
-                                                color = 'purple';
-                                                icon = PhoneCall;
-                                            }
-
-                                            return (
-                                                <div key={item.id} className={cn("relative rounded-lg border p-4",
-                                                    color === 'blue' && "border-blue-200 bg-blue-50",
-                                                    color === 'green' && "border-green-200 bg-green-50",
-                                                    color === 'purple' && "border-purple-200 bg-purple-50",
-                                                    color === 'orange' && "border-orange-200 bg-orange-50",
-                                                    color === 'gray' && "border-gray-200 bg-gray-50"
-                                                )}>
-                                                    <div className="flex justify-between">
-                                                        <div className="font-medium">{title}</div>
-                                                        <div className="text-xs text-muted-foreground">{formatDate(item.createdAt)}</div>
-                                                    </div>
-                                                    {desc && <div className="text-sm mt-1 text-muted-foreground">{desc}</div>}
+                <TabsContent value="activity">
+                    <Card className="gap-0 rounded-none border-0 bg-transparent py-0 shadow-none">
+                        <CardHeader className="px-0 pb-4 pt-2"><CardTitle className="text-base">Activity timeline</CardTitle></CardHeader>
+                        <CardContent className="px-0 py-2">
+                            {isLoadingActivities || isFetchingActivities ? (
+                                <div role="status" className="flex items-center justify-center gap-3 py-12 text-sm text-muted-foreground"><Loader2 className="size-5 animate-spin" />Loading activities…</div>
+                            ) : timeline.length ? (
+                                <ol className="space-y-0">
+                                    {timeline.map(item => {
+                                        let title: string;
+                                        let description: string;
+                                        let Icon = Activity;
+                                        let tone = 'bg-muted text-muted-foreground';
+                                        let detail = '';
+                                        if (item.type === 'activity') {
+                                            const activity = item.data as EnquiryActivity;
+                                            title = getActivityTitle(activity);
+                                            description = activity.description || '';
+                                            Icon = getActivityIcon(activity.type);
+                                            tone = getActivityColor(activity.type);
+                                        } else if (item.type === 'followup') {
+                                            const followUp = item.data as FollowUp;
+                                            title = 'Follow-up scheduled';
+                                            description = followUp.notes || '';
+                                            detail = `Scheduled for ${formatDate(followUp.scheduledAt)}`;
+                                            Icon = CalendarIcon;
+                                            tone = 'bg-primary/10 text-primary';
+                                        } else {
+                                            const call = item.data as CallLog;
+                                            title = 'Call logged';
+                                            description = [call.outcome, call.notes].filter(Boolean).join(' — ');
+                                            detail = call.duration ? `Duration: ${call.duration} minutes` : '';
+                                            Icon = PhoneCall;
+                                            tone = 'bg-violet-500/10 text-violet-700 dark:text-violet-300';
+                                        }
+                                        return (
+                                            <li key={item.id} className="relative flex gap-4 pb-7 last:pb-0 [&:not(:last-child)]:before:absolute [&:not(:last-child)]:before:bottom-0 [&:not(:last-child)]:before:left-[17px] [&:not(:last-child)]:before:top-10 [&:not(:last-child)]:before:w-px [&:not(:last-child)]:before:bg-border">
+                                                <div className={cn('relative flex size-9 shrink-0 items-center justify-center rounded-full', tone)}><Icon className="size-4" /></div>
+                                                <div className="min-w-0 flex-1 pt-1">
+                                                    <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4"><h3 className="break-words text-sm font-semibold">{title}</h3><time dateTime={new Date(item.createdAt).toISOString()} className="shrink-0 text-xs text-muted-foreground">{formatDate(item.createdAt)}</time></div>
+                                                    {description && <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground">{description}</p>}
+                                                    {detail && <p className="mt-2 text-sm text-muted-foreground">{detail}</p>}
                                                 </div>
-                                            )
-                                        })}
-                                    </div>
-                                </CardContent>
-                            </Card>
-                        ) : (
-                            <Card>
-                                <CardContent className="text-center py-8">
-                                    <Activity className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-                                    <p className="text-muted-foreground">No activity recorded yet.</p>
-                                </CardContent>
-                            </Card>
-                        )}
-                    </div>
+                                            </li>
+                                        );
+                                    })}
+                                </ol>
+                            ) : (
+                                <div className="flex flex-col items-center py-10 text-center"><div className="mb-4 rounded-full bg-muted p-3"><Activity className="size-6 text-muted-foreground" /></div><h3 className="font-medium">No activity yet</h3><p className="mt-2 max-w-sm text-sm text-muted-foreground">Log a call or schedule a follow-up to start this lead’s history.</p><Button variant="outline" className="mt-5" onClick={() => setIsCallLogDialogOpen(true)}><PhoneCall className="size-4" />Log first call</Button></div>
+                            )}
+                        </CardContent>
+                    </Card>
                 </TabsContent>
 
-                <TabsContent value="notes" className="space-y-4 sm:space-y-6">
-                    <Card className="overflow-hidden p-0">
-                        <CardHeader className="bg-gradient-to-r from-orange-50 to-amber-50 dark:from-orange-950 dark:to-amber-950 pt-6 pb-4">
-                            <CardTitle className="flex items-center gap-2">
-                                <div className="rounded-full bg-orange-100 p-2 dark:bg-orange-900">
-                                    <MessageSquare className="h-4 w-4 text-orange-600 dark:text-orange-400" />
-                                </div>
-                                Notes & Feedback
-                            </CardTitle>
-                        </CardHeader>
-                        <CardContent className="p-4 sm:p-6">
-                            <div className="space-y-4">
-                                <div>
-                                    <h4 className="mb-3 flex items-center gap-2 text-sm font-medium text-gray-900 dark:text-gray-100">
-                                        <MessageSquare className="h-4 w-4 text-orange-600 dark:text-orange-400" />
-                                        Enquiry Notes
-                                    </h4>
-                                    {enquiry.notes ? (
-                                        <div className="rounded-lg bg-gray-50 p-4 dark:bg-gray-800">
-                                            <p className="text-sm leading-relaxed text-gray-700 dark:text-gray-300">
-                                                {enquiry.notes}
-                                            </p>
-                                        </div>
-                                    ) : (
-                                        <div className="rounded-lg border-2 border-dashed border-gray-200 p-6 text-center dark:border-gray-700">
-                                            <MessageSquare className="mx-auto h-8 w-8 text-gray-400 dark:text-gray-600" />
-                                            <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
-                                                No notes available
-                                            </p>
-                                        </div>
-                                    )}
-                                </div>
-
-                                {enquiry.feedback && (
-                                    <div>
-                                        <h4 className="mb-3 flex items-center gap-2 text-sm font-medium text-gray-900 dark:text-gray-100">
-                                            <Star className="h-4 w-4 text-yellow-600 dark:text-yellow-400" />
-                                            Feedback
-                                        </h4>
-                                        <div className="rounded-lg bg-yellow-50 p-4 dark:bg-yellow-950">
-                                            <p className="text-sm leading-relaxed text-gray-700 dark:text-gray-300">
-                                                {enquiry.feedback}
-                                            </p>
-                                        </div>
-                                    </div>
-                                )}
+                <TabsContent value="notes">
+                    <Card className="gap-0 rounded-none border-0 bg-transparent py-0 shadow-none">
+                        <CardHeader className="px-0 pb-4 pt-2"><CardTitle className="text-base">Notes & feedback</CardTitle></CardHeader>
+                        <CardContent className="space-y-6 px-0 py-2">
+                            <div><h3 className="mb-3 flex items-center gap-2 text-sm font-semibold"><MessageSquare className="size-4 text-muted-foreground" />Enquiry notes</h3>
+                                {enquiry.notes ? <p className="whitespace-pre-wrap break-words rounded-lg bg-muted/40 p-4 text-base leading-relaxed">{enquiry.notes}</p> : <p className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">No notes added yet. Use Edit enquiry to add context about this lead.</p>}
                             </div>
+                            {enquiry.feedback && <div className="border-t pt-6"><h3 className="mb-3 flex items-center gap-2 text-sm font-semibold"><Star className="size-4 text-muted-foreground" />Feedback</h3><p className="whitespace-pre-wrap break-words rounded-lg bg-muted/40 p-4 text-base leading-relaxed">{enquiry.feedback}</p></div>}
                         </CardContent>
                     </Card>
                 </TabsContent>

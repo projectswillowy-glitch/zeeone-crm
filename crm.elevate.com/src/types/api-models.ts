@@ -5,9 +5,11 @@ export const EnquiryStatus = {
   CONTACTED: 'CONTACTED',
   CONFIRMED: 'CONFIRMED',
   NOT_INTERESTED: 'NOT_INTERESTED',
+  NOT_ATTENDING: 'NOT_ATTENDING',
   FOLLOW_UP: 'FOLLOW_UP',
   DROPPED: 'DROPPED',
   INVALID: 'INVALID',
+  COMPLETED: 'COMPLETED',
 } as const;
 export type EnquiryStatus = typeof EnquiryStatus[keyof typeof EnquiryStatus];
 
@@ -86,6 +88,7 @@ export const BillingStatus = {
 export type BillingStatus = typeof BillingStatus[keyof typeof BillingStatus];
 
 export interface User {
+  isActive?: boolean;
   id: string;
   name: string;
   email: string;

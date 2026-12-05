@@ -104,12 +104,16 @@ export function StatusUpdateDialog({
         return 'Confirmed';
       case EnquiryStatus.NOT_INTERESTED:
         return 'Not Interested';
+      case EnquiryStatus.NOT_ATTENDING:
+        return 'Not Attending';
       case EnquiryStatus.FOLLOW_UP:
         return 'Follow Up';
       case EnquiryStatus.DROPPED:
         return 'Dropped';
       case EnquiryStatus.INVALID:
         return 'Invalid';
+      case EnquiryStatus.COMPLETED:
+        return 'Completed';
       default:
         return status;
     }

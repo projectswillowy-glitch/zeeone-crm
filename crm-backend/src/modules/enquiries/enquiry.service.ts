@@ -1,8 +1,9 @@
 import { PrismaClient, Prisma, NotificationType } from '@prisma/client';
 import { BadRequestError, ForbiddenError, NotFoundError } from '../../errors/app-error.js';
 import { ChangeEnquiryStatusInput, CreateEnquiryInput, EnquiryFilterInput, UpdateEnquiryInput } from './enquiry.schema.js';
+import { isSiteSurveyDone } from '../site-survey-alerts/site-survey.js';
 export class EnquiryService {
-    constructor(private prisma: PrismaClient) { }
+    constructor(private prisma: PrismaClient | Prisma.TransactionClient) { }
     async listEnquiries(filters: EnquiryFilterInput, user: {
         id: string;
         role: string | null;
@@ -106,6 +107,9 @@ export class EnquiryService {
                 notes: true,
                 feedback: true,
                 lastContactDate: true,
+                completedAt: true,
+                surveyDueAt: true,
+                admissions: { select: { status: true, additionalNotes: true } },
                 branchId: true,
                 preferredCourseId: true,
                 serviceId: true,
@@ -127,7 +131,8 @@ export class EnquiryService {
         });
         if (!enquiry)
             throw new NotFoundError('Enquiry');
-        return enquiry;
+        const { admissions, ...details } = enquiry;
+        return { ...details, surveyCompleted: (admissions || []).some(isSiteSurveyDone) };
     }
     async createEnquiry(input: CreateEnquiryInput, user: {
         id: string;
@@ -147,6 +152,10 @@ export class EnquiryService {
         const sourceId = input.sourceId?.trim() || null;
         const assignedToUserId = input.assignedToUserId?.trim() || (role === 'telecaller' ? user.id : null);
 
+        if (assignedToUserId && assignedToUserId !== user.id) {
+            const assignee = await this.prisma.user.findUnique({ where: { id: assignedToUserId }, select: { isActive: true, banned: true } });
+            if (!assignee || assignee.isActive === false || assignee.banned) throw new BadRequestError('Select an active assignee');
+        }
         logStep?.('database_insert_started');
         const enquiry = await this.prisma.enquiry.create({
             data: {

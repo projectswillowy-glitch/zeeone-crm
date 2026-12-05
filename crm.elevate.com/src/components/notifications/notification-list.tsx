@@ -22,6 +22,7 @@ interface Notification {
     type: NotificationType;
     link: string | null;
     isRead: boolean;
+    resolvedAt?: string | Date | null;
     createdAt: Date;
     updatedAt: Date;
 }

@@ -99,7 +99,7 @@ export default function ServiceTable({
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounce(search, 300);
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const [pageSize, setPageSize] = useState(10);
   const [sortBy, setSortBy] = useState<SortBy>("billDate");
   const [sortOrder, setSortOrder] = useState<SortOrder>("desc");
   const [services, setServices] = useState<Service[]>([]);

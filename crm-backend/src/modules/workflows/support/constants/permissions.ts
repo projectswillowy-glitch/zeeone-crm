@@ -189,7 +189,7 @@ export const SOFTWARE_POSITIONS: SoftwarePositionDefinition[] = [
     shortTitle: 'Telecaller',
     description: 'Outbound sales calls, customer engagement, and scheduled lead follow-ups',
     badgeStyle: 'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/40 dark:text-teal-400 dark:border-teal-800',
-    defaultPermissions: ['dashboard', 'enquiries', 'follow_ups', 'call_register'],
+    defaultPermissions: ['dashboard', 'enquiries', 'follow_ups', 'call_register', 'projects'],
   },
   {
     id: 'custom',
@@ -212,7 +212,7 @@ export const DEFAULT_ROLE_PERMISSIONS_MAP: Record<string, FeatureKey[]> = {
   service: ['dashboard', 'services', 'projects'],
   accounts: ['dashboard', 'invoices', 'expenses', 'services', 'reports'],
   manager: ['dashboard', 'enquiries', 'job_orders', 'follow_ups', 'call_register', 'projects', 'proposals', 'reports'],
-  telecaller: ['dashboard', 'enquiries', 'follow_ups', 'call_register'],
+  telecaller: ['dashboard', 'enquiries', 'follow_ups', 'call_register', 'projects'],
   counselor: ['dashboard', 'enquiries', 'follow_ups', 'call_register', 'proposals'],
   executive: ['dashboard', 'enquiries', 'projects', 'invoices', 'expenses'],
   custom: ['dashboard'],

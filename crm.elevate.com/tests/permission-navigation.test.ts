@@ -45,7 +45,7 @@ test('permissions editor loads existing selections when opened externally', () =
   const user = { id: 'telecaller-1', role: 'telecaller', userRole: { permissions: ['dashboard', 'enquiries', 'follow_ups', 'call_register'] } };
   render({ user, isOpen: true, onClose() {} });
   while (effects.length) effects.shift()!();
-  assert.deepEqual(Array.from(states[1] as string[]), user.userRole.permissions);
+  assert.deepEqual(Array.from(states[1] as string[]), [...user.userRole.permissions, 'projects']);
   // Opening a different account must not retain the previous user's selections.
   render({ user: { id: 'user-2', role: 'executive', userRole: { permissions: ['invoices'] } }, isOpen: true, onClose() {} });
   while (effects.length) effects.shift()!();
@@ -72,4 +72,17 @@ test('dashboard sends the reported permission set to Enquiries before fetching r
   await assert.rejects(exports.default(), { message: 'REDIRECT:/enquiries' });
   assert.equal(dashboardCalls, 0);
   assert.equal(getFirstPermittedPath({ role: 'telecaller' }), '/dashboard');
+});
+
+test('telecallers have Site Survey access with default, saved, and cached permissions', () => {
+  for (const user of [
+    { role: 'telecaller' },
+    { role: 'telecaller', userRole: { permissions: ['enquiries'] } },
+    { role: 'telecaller', permissions: ['enquiries'] },
+  ]) {
+    assert.equal(hasFeatureAccess(user, 'projects'), true);
+    assert.equal(getUserEffectivePermissions(user).includes('projects'), true);
+    assert.equal(hasFeatureAccess(user, 'invoices'), false);
+  }
+  assert.equal(hasFeatureAccess({ role: 'custom', permissions: ['enquiries'] }, 'projects'), false);
 });

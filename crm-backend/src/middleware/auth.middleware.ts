@@ -30,11 +30,15 @@ export async function authenticate(request: FastifyRequest, _reply: FastifyReply
       throw new UnauthorizedError('User account not found');
     }
 
+    if (user.isActive === false || (decoded.authVersion ?? 0) !== (user.authVersion ?? 0)) {
+      throw new UnauthorizedError('Account deactivated or session revoked. Please sign in again.');
+    }
+
     if (user.banned) {
       throw new UnauthorizedError('User account is banned');
     }
 
-    const permissions = decoded.permissions ?? getUserEffectivePermissions(user);
+    const permissions = getUserEffectivePermissions(user);
 
     const { password: _password, ...publicUser } = user;
     request.currentUser = {

@@ -11,6 +11,7 @@ import { errorHandler } from '../../middleware/error.middleware.js';
 async function fixture(role: string | null = 'telecaller', found = true, source = true) {
   const user = { id: 'staff-1', email: 'staff@example.com', name: 'Staff', role, branch: 'branch-1', banned: false };
   const enquiry = {
+    feasibilityStatus: 'DOCUMENTS_COLLECTED', feasibilityRemarks: 'Verified originals',
     id: 'enquiry-1', candidateName: 'Example', phone: '1234567890', address: 'Example address',
     assignedToUserId: 'staff-1', branchId: 'other-branch', source: 'Referral',
     enquirySource: source ? { id: 'source-1', name: 'Referral' } : null,
@@ -29,6 +30,10 @@ async function fixture(role: string | null = 'telecaller', found = true, source 
       update: async () => enquiry,
       delete: async () => enquiry,
     },
+    admission: { updateMany: async () => ({ count: 0 }) },
+    jobLead: { deleteMany: async () => ({ count: 0 }) },
+    followUp: { deleteMany: async () => ({ count: 0 }) },
+    callLog: { deleteMany: async () => ({ count: 0 }) },
     notification: { create: async () => ({}) },
   } as unknown as PrismaClient;
   const app = Fastify();
@@ -48,6 +53,8 @@ test('assigned staff can load enquiry details with fields needed by all three sc
   assert.equal(response.statusCode, 200);
   const { data } = response.json();
   assert.equal(data.candidateName, 'Example');
+  assert.equal(data.feasibilityStatus, 'DOCUMENTS_COLLECTED');
+  assert.equal(data.feasibilityRemarks, 'Verified originals');
   assert.equal(data.address, 'Example address');
   assert.equal(data.preferredCourse.courseFee, 150000);
   assert.equal(data.enquirySource.id, 'source-1');

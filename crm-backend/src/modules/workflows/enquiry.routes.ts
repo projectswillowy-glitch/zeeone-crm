@@ -2,8 +2,43 @@ import * as schemas from './workflow.schema.js';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { createEnquiryService } from './enquiry.service.js';
+import {
+    advanceImportJob, createImportJob, importBatchRows, startImportJob, uploadImportBatch,
+} from './enquiry-import.js';
 import { requireWorkflowAccess } from './workflow-access.js';
 export const EnquiryRoutes: FastifyPluginAsync = async (app) => {
+    app.post('/importJobs', async (request) => {
+        requireWorkflowAccess(request.currentUser, 'enquiry', 'bulkImportEnquiries');
+        const body = z.object({
+            branchId: z.string().min(1),
+            totalRows: z.number().int().positive().max(2147483647),
+            totalBatches: z.number().int().positive().max(2147483647),
+        }).parse(request.body);
+        return createImportJob(app.prisma, request.currentUser.id, body);
+    });
+
+    app.post('/importJobs/:id/batches', async (request) => {
+        requireWorkflowAccess(request.currentUser, 'enquiry', 'bulkImportEnquiries');
+        const { id } = z.object({ id: z.string() }).parse(request.params);
+        const { number, rows } = z.object({
+            number: z.number().int().positive().max(2147483647),
+            rows: importBatchRows,
+        }).parse(request.body);
+        return uploadImportBatch(app.prisma, request.currentUser.id, id, number, rows);
+    });
+
+    app.post('/importJobs/:id/start', async (request) => {
+        requireWorkflowAccess(request.currentUser, 'enquiry', 'bulkImportEnquiries');
+        const { id } = z.object({ id: z.string() }).parse(request.params);
+        return startImportJob(app.prisma, request.currentUser.id, id);
+    });
+
+    app.post('/importJobs/:id/progress', async (request) => {
+        requireWorkflowAccess(request.currentUser, 'enquiry', 'bulkImportEnquiries');
+        const { id } = z.object({ id: z.string() }).parse(request.params);
+        return advanceImportJob(app, request.currentUser.id, id);
+    });
+
     app.post('/getCurrentUser', async (request) => {
         requireWorkflowAccess(request.currentUser, 'enquiry', 'getCurrentUser');
         z.object({}).parse(request.body || {});

@@ -75,6 +75,7 @@ export const PaymentFormDialog = ({
 }: PaymentFormDialogProps) => {
   const [open, setOpen] = useState(defaultOpen);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [datePickerOpen, setDatePickerOpen] = useState<string | null>(null);
   const isEditing = !!receipt;
 
   const form = useForm<ReceiptFormData>({
@@ -314,10 +315,10 @@ export const PaymentFormDialog = ({
                 render={({ field }) => (
                   <FormItem className="flex flex-col">
                     <FormLabel>Payment Date</FormLabel>
-                    <Popover>
+                    <Popover open={datePickerOpen === "payment"} onOpenChange={open => setDatePickerOpen(open ? "payment" : null)}>
                       <PopoverTrigger asChild>
                         <FormControl>
-                          <Button
+                          <Button type="button"
                             variant={"outline"}
                             className={cn(
                               "w-full pl-3 text-left font-normal",
@@ -337,7 +338,7 @@ export const PaymentFormDialog = ({
                         <Calendar
                           mode="single"
                           selected={field.value}
-                          onSelect={field.onChange}
+                          onSelect={date => { field.onChange(date); if (date) setDatePickerOpen(null); }}
                           autoFocus
                         />
                       </PopoverContent>
@@ -355,10 +356,10 @@ export const PaymentFormDialog = ({
                 render={({ field }) => (
                   <FormItem className="flex flex-col">
                     <FormLabel>Next Due Date</FormLabel>
-                    <Popover>
+                    <Popover open={datePickerOpen === "due"} onOpenChange={open => setDatePickerOpen(open ? "due" : null)}>
                       <PopoverTrigger asChild>
                         <FormControl>
-                          <Button
+                          <Button type="button"
                             variant={"outline"}
                             className={cn(
                               "w-full pl-3 text-left font-normal",
@@ -378,7 +379,7 @@ export const PaymentFormDialog = ({
                         <Calendar
                           mode="single"
                           selected={field.value}
-                          onSelect={field.onChange}
+                          onSelect={date => { field.onChange(date); if (date) setDatePickerOpen(null); }}
                           autoFocus
                         />
                       </PopoverContent>

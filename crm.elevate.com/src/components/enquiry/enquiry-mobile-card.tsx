@@ -76,7 +76,10 @@ export const EnquiryMobileCard = memo(function EnquiryMobileCard({
         {/* Header: Name, Status & Actions */}
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2 flex-wrap">
+            <h3 className="font-semibold text-sm text-foreground line-clamp-1">
+              {enquiry.candidateName}
+            </h3>
+            <div className="mt-1 flex items-center gap-2 flex-wrap">
               <StatusBadge status={enquiry.status} size="sm" />
               {enquiry.branch && (
                 <span className="text-[10px] text-muted-foreground font-medium truncate">
@@ -84,9 +87,6 @@ export const EnquiryMobileCard = memo(function EnquiryMobileCard({
                 </span>
               )}
             </div>
-            <h3 className="font-semibold text-sm text-foreground mt-1 line-clamp-1">
-              {enquiry.candidateName}
-            </h3>
             <p className="font-mono text-[11px] text-muted-foreground mt-0.5">
               {enquiry.phone}
             </p>
@@ -174,12 +174,10 @@ export const EnquiryMobileCard = memo(function EnquiryMobileCard({
             <span className="text-[11px]">{formatDate(enquiry.createdAt)}</span>
           </div>
 
-          {enquiry.enquirySource && (
-            <div className="flex items-center gap-1.5">
-              <MapPin className="size-3.5 text-muted-foreground/70 shrink-0" />
-              <span className="truncate text-[11px]">{enquiry.enquirySource.name}</span>
-            </div>
-          )}
+          <div className="flex items-center gap-1.5">
+            <MapPin className="size-3.5 text-muted-foreground/70 shrink-0" />
+            <span className="truncate text-[11px]">{enquiry.enquirySource?.name || 'Not specified'}</span>
+          </div>
         </div>
       </CardContent>
     </Card>

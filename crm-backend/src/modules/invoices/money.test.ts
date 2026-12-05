@@ -122,15 +122,17 @@ test('receipt PDF mapping adds Decimal fees and receipts without concatenation',
 test('expense reports sum decimal amounts while keeping counts and percentages numeric', async () => {
   const client = {
     expense: {
-      findMany: async () => ['0.1', '0.2'].map((amount) => ({
-        amount: decimal(amount), category: 'OTHER', createdById: 'user-1', createdBy: { name: 'Test' },
+      findMany: async () => ['0.1', '0.2'].map((amount, index) => ({
+        id: `expense-${index}`, title: 'Test expense', description: '', notes: '', expenseDate: new Date(),
+        amount: decimal(amount), category: 'OTHER', createdById: 'user-1', createdBy: { id: 'user-1', name: 'Test', branch: null },
       })),
     },
+    branch: { findMany: async () => [] },
   } as unknown as PrismaClient;
   const user = { id: 'user-1', role: 'admin' } as WorkflowUser;
   const report = await createReportActionsService(client, user).getExpenseReport({});
-  assert.equal(String(report.totalExpenses), '0.3');
-  assert.equal(String(report.breakdown[0].totalAmount), '0.3');
-  assert.equal(report.breakdown[0].percentage, 100);
-  assert.equal(report.breakdown[0].transactionCount, 2);
+  assert.equal(report.summary.totalExpenses, '0.30');
+  assert.equal(report.categories[0].amount, '0.30');
+  assert.equal(report.categories[0].percentage, 100);
+  assert.equal(report.categories[0].transactionCount, 2);
 });

@@ -93,8 +93,7 @@ export function createInvoiceCatalogActionsService(prisma: PrismaClient, current
                     category: 'capacity',
                     capacityId: course.id,
                     brand: course.duration || undefined,
-                    description: course.description ||
-                        `${course.name} On-Grid Solar System with ${course.duration || 'Tier-1'} Panels. KSEB Fee: ₹${kseb.toFixed(2)}. Grand Total: ₹${grandTotal.toFixed(2)}.`,
+                    description: `${(course.description || `${course.name} On-Grid Solar System with ${course.duration || 'Tier-1'} Panels`).replace(/\.$/, '')}. System Price: ₹${price}. KSEB Fee: ₹${kseb}.`,
                 });
                 // If KSEB fee is defined, also allow selecting the system price alone
                 if (decimal(kseb).greaterThan(0) && decimal(price).greaterThan(0)) {

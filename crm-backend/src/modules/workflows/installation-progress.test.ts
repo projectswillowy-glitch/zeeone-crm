@@ -13,10 +13,11 @@ test('admins, managers, and project staff receive the correct update scope', () 
       { enquiryId: null, createdBy: { branch: 'branch-1' } },
     ],
   });
-  for (const role of ['telecaller', 'accounts', 'custom', null]) {
+  for (const role of ['accounts', 'custom', null]) {
     assert.equal(installationProgressScope({ id: 'other', role }), null);
   }
   assert.deepEqual(installationProgressScope(fieldUser), { assignedToUserId: 'field-1' });
+  assert.deepEqual(installationProgressScope({ id: 'sales-1', role: 'telecaller' }), { assignedToUserId: 'sales-1' });
   assert.deepEqual(installationProgressScope({ id: 'exec-1', role: 'executive' }), { assignedToUserId: 'exec-1' });
   assert.deepEqual(installationProgressScope({ id: 'svc-1', role: 'services' }), { assignedToUserId: 'svc-1' });
 });
@@ -40,7 +41,7 @@ function database(project: { additionalNotes: string | null } | null, count = 1)
 
 test('an unauthorized role cannot read or write through the save operation', async () => {
   const db = database({ additionalNotes: null });
-  await assert.rejects(saveInstallationProgress(db.tx, { id: 'other', role: 'telecaller' }, input), /permissions/);
+  await assert.rejects(saveInstallationProgress(db.tx, { id: 'other', role: 'custom' }, input), /permissions/);
   assert.equal(db.reads.length, 0);
   assert.equal(db.writes.length, 0);
 });

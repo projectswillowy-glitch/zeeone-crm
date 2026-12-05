@@ -85,6 +85,7 @@ export function ExpenseFormDialog({
   });
 
   const [isLoading, setIsLoading] = useState(false);
+  const [datePickerOpen, setDatePickerOpen] = useState<string | null>(null);
 
   // Handle dialog open/close
   useEffect(() => {
@@ -270,10 +271,10 @@ export function ExpenseFormDialog({
             render={({ field }) => (
               <FormItem className="flex flex-col">
                 <FormLabel>Expense Date *</FormLabel>
-                <Popover>
+                <Popover open={datePickerOpen === "expense"} onOpenChange={open => setDatePickerOpen(open ? "expense" : null)}>
                   <PopoverTrigger asChild>
                     <FormControl>
-                      <Button
+                      <Button type="button"
                         variant="outline"
                         className={cn(
                           'w-full pl-3 text-left font-normal',
@@ -294,7 +295,7 @@ export function ExpenseFormDialog({
                     <Calendar
                       mode="single"
                       selected={field.value}
-                      onSelect={field.onChange}
+                      onSelect={date => { field.onChange(date); if (date) setDatePickerOpen(null); }}
                       disabled={(date) =>
                         date > new Date() || date < new Date('1900-01-01')
                       }

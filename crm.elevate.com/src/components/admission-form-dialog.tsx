@@ -1,9 +1,9 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, type FieldErrors } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
+import { admissionFormSchema, surveyDiscountValue, surveyFieldStep, type AdmissionFormValues } from "@/lib/survey-form-validation";
 import { useAction } from "next-safe-action/hooks";
 import {
   Dialog,
@@ -71,7 +71,8 @@ import {
   getSurveyAssignees,
   updateAdmission,
 } from "@/server/actions/admission-actions";
-import { uploadDocumentFile } from "@/server/actions/upload-actions";
+import { uploadDocumentFile } from "@/lib/api/survey-document-upload";
+import { discardPendingDocuments, removePendingDocument, selectPendingDocument, uploadSurveyDocumentDrafts, type PendingSurveyDocuments } from "@/lib/survey-document-drafts";
 import { compressImageFile } from "@/lib/image-compress";
 import { CameraCaptureDialog } from "@/components/camera-capture-dialog";
 import { updateEnquiryStatus } from "@/server/actions/enquiry";
@@ -110,6 +111,8 @@ export type DocumentKey =
   | "landTax"
   | "buildingTax"
   | "vendorAgreement"
+  | "geoTag"
+  | "feasibilityPaidReceipt"
   | "flatNoc"
   | "roofRights";
 
@@ -121,6 +124,8 @@ export interface InstallationDocuments {
   landTax?: string;
   buildingTax?: string;
   vendorAgreement?: string;
+  geoTag?: string;
+  feasibilityPaidReceipt?: string;
   flatNoc?: string;
   roofRights?: string;
 }
@@ -167,6 +172,16 @@ const DOCUMENT_FIELDS: {
     description: "Signed solar project agreement between customer and vendor",
   },
   {
+    key: "geoTag",
+    label: "Geo Tag",
+    description: "Geo-tagged photo or document of the survey site",
+  },
+  {
+    key: "feasibilityPaidReceipt",
+    label: "Feasibility Paid Receipt",
+    description: "Receipt confirming payment of the feasibility fee",
+  },
+  {
     key: "flatNoc",
     label: "Flat Association NOC",
     description: "NOC from Flat Owners / Residents Association for rooftop solar installation",
@@ -180,54 +195,6 @@ const DOCUMENT_FIELDS: {
   },
 ];
 
-// Comprehensive validation schema using Zod
-const admissionFormSchema = z.object({
-  // Customer Details (Step 1)
-  candidateName: z
-    .string()
-    .min(1, "Customer name is required")
-    .max(100, "Name must be less than 100 characters"),
-  mobileNumber: z
-    .string()
-    .min(10, "Mobile number must be at least 10 digits")
-    .max(15, "Mobile number must be less than 15 digits")
-    .regex(/^[+]?[\d\s-()]+$/, "Please enter a valid mobile number"),
-  email: z
-    .string()
-    .email("Please enter a valid email address")
-    .optional()
-    .or(z.literal("")),
-  gender: z
-    .nativeEnum(AdmissionGender, {
-      errorMap: () => ({ message: "Please select a gender" }),
-    })
-    .optional(),
-  agentName: z.string().optional(),
-  agentCommission: z.number().min(0).optional(),
-  assignedToUserId: z.string().optional(),
-  dateOfBirth: z.date().optional(),
-  address: z
-    .string()
-    .min(5, "Address must be at least 5 characters")
-    .max(500, "Address must be less than 500 characters"),
-  leadSource: z
-    .string()
-    .optional()
-    .or(z.literal("")),
-  createdAt: z.date().optional(),
-
-  // Legacy fields kept optional for backward compatibility
-  lastQualification: z.string().optional(),
-  yearOfPassing: z.number().optional(),
-  percentageCGPA: z.string().optional(),
-  instituteName: z.string().optional(),
-  additionalNotes: z.string().optional(),
-
-  // Capacity Details (Step 3)
-  courseId: z.string().min(1, "Please select a required capacity"),
-});
-
-type AdmissionFormValues = z.infer<typeof admissionFormSchema>;
 
 export function AdmissionFormDialog({
   courses,
@@ -242,7 +209,9 @@ export function AdmissionFormDialog({
 }: AdmissionFormDialogProps) {
   const [internalOpen, setInternalOpen] = useState(false);
   const [currentStep, setCurrentStep] = useState(0);
+  const [showValidationErrors, setShowValidationErrors] = useState(false);
   const [roleMatch, setRoleMatch] = useState(false);
+  const canEditAgentDetails = mode === "edit" || roleMatch;
   const [surveyAssignees, setSurveyAssignees] = useState<{ id: string; name: string }[]>([]);
   const [loadingAssignees, setLoadingAssignees] = useState(false);
 
@@ -250,6 +219,9 @@ export function AdmissionFormDialog({
   const [residenceType, setResidenceType] = useState<"independent" | "flat" | "commercial">("independent");
   const [documents, setDocuments] = useState<InstallationDocuments>({});
   const [documentNotes, setDocumentNotes] = useState<string>("");
+  const pendingDocuments = useRef<PendingSurveyDocuments>({});
+  const savingRef = useRef(false);
+  const [isSaving, setIsSaving] = useState(false);
   const [uploadingDoc, setUploadingDoc] = useState<DocumentKey | null>(null);
   const [activeCameraField, setActiveCameraField] = useState<{
     key: DocumentKey;
@@ -280,8 +252,21 @@ export function AdmissionFormDialog({
   const setIsOpen = onOpenChange || setInternalOpen;
 
   useEffect(() => {
+    if (!isOpen) {
+      discardPendingDocuments(pendingDocuments.current);
+      setActiveCameraField(null);
+    }
+  }, [isOpen]);
+
+  useEffect(() => {
+    const pending = pendingDocuments.current;
+    return () => discardPendingDocuments(pending);
+  }, []);
+
+  useEffect(() => {
     if (isOpen) {
       setCurrentStep(0);
+      setShowValidationErrors(false);
     }
   }, [isOpen]);
 
@@ -316,6 +301,10 @@ export function AdmissionFormDialog({
   // Parse existing documents from additionalNotes if available
   useEffect(() => {
     if (isOpen) {
+      discardPendingDocuments(pendingDocuments.current);
+      setDocuments({});
+      setResidenceType("independent");
+      setDocumentNotes("");
       const sourceNotes = admission?.additionalNotes || enquiryData?.notes || "";
       if (sourceNotes) {
         try {
@@ -363,14 +352,22 @@ export function AdmissionFormDialog({
         ? new Date(admission.createdAt)
         : new Date(),
       agentName: admission?.agentName || "",
-      agentCommission: admission?.agentCommission || 0,
+      agentCommission: surveyDiscountValue(admission?.agentCommission),
       assignedToUserId: admission?.assignedToUserId || "",
     },
     mode: "onChange",
   });
 
+  const handleInvalidSubmit = (errors: FieldErrors<AdmissionFormValues>) => {
+    const firstError = Object.entries(errors).find(([, error]) => error?.message);
+    if (!firstError) return;
+    setShowValidationErrors(true);
+    setCurrentStep(surveyFieldStep(firstError[0]));
+    toast.error(String(firstError[1]?.message));
+  };
+
   // Use next-safe-action hooks
-  const { execute: executeCreate, isExecuting: isExecutingCreate } = useAction(
+  const { executeAsync: executeCreate, isExecuting: isExecutingCreate } = useAction(
     createAdmission,
     {
       onSuccess: async ({ data }) => {
@@ -404,6 +401,7 @@ export function AdmissionFormDialog({
       },
       onSettled: ({ result }) => {
         if (result?.validationErrors) {
+          const fieldErrors: FieldErrors<AdmissionFormValues> = {};
           Object.entries(result.validationErrors).forEach(([field, errors]) => {
             if (
               errors &&
@@ -412,17 +410,18 @@ export function AdmissionFormDialog({
               Array.isArray(errors._errors) &&
               errors._errors[0]
             ) {
-              form.setError(field as keyof AdmissionFormValues, {
-                message: errors._errors[0],
-              });
+              const error = { type: "server", message: errors._errors[0] };
+              form.setError(field as keyof AdmissionFormValues, error);
+              fieldErrors[field as keyof AdmissionFormValues] = error;
             }
           });
+          handleInvalidSubmit(fieldErrors);
         }
       },
     }
   );
 
-  const { execute: executeUpdate, isExecuting: isExecutingUpdate } = useAction(
+  const { executeAsync: executeUpdate, isExecuting: isExecutingUpdate } = useAction(
     updateAdmission,
     {
       onSuccess: ({ data }) => {
@@ -441,6 +440,7 @@ export function AdmissionFormDialog({
       },
       onSettled: ({ result }) => {
         if (result?.validationErrors) {
+          const fieldErrors: FieldErrors<AdmissionFormValues> = {};
           Object.entries(result.validationErrors).forEach(([field, errors]) => {
             if (
               errors &&
@@ -449,17 +449,18 @@ export function AdmissionFormDialog({
               Array.isArray(errors._errors) &&
               errors._errors[0]
             ) {
-              form.setError(field as keyof AdmissionFormValues, {
-                message: errors._errors[0],
-              });
+              const error = { type: "server", message: errors._errors[0] };
+              form.setError(field as keyof AdmissionFormValues, error);
+              fieldErrors[field as keyof AdmissionFormValues] = error;
             }
           });
+          handleInvalidSubmit(fieldErrors);
         }
       },
     }
   );
 
-  const isExecuting = mode === "create" ? isExecutingCreate : isExecutingUpdate;
+  const isExecuting = isSaving || (mode === "create" ? isExecutingCreate : isExecutingUpdate);
 
   // Reset form with enquiry data when enquiry data changes
   useEffect(() => {
@@ -490,35 +491,22 @@ export function AdmissionFormDialog({
   const selectedCourse = courses.find((course) => course.id === watchedCourseId);
   const progress = ((currentStep + 1) / totalSteps) * 100;
 
-  // Document upload handler
-  const handleUploadFile = async (docKey: DocumentKey, file: File) => {
-    try {
-      setUploadingDoc(docKey);
-      const compressedFile = await compressImageFile(file, 1600, 1600, 0.82);
-      const formData = new FormData();
-      formData.append("file", compressedFile);
-
-      const data = await uploadDocumentFile(formData);
-
-      if (data.success && data.url) {
-        const finalUrl = data.url.startsWith("http")
-          ? data.url
-          : `${window.location.origin}${data.url}`;
-        setDocuments((prev) => ({ ...prev, [docKey]: finalUrl }));
-        const docInfo = DOCUMENT_FIELDS.find((d) => d.key === docKey);
-        toast.success(`${docInfo?.label || "Document"} uploaded successfully!`);
-      } else {
-        toast.error(data.error || "Failed to upload document");
-      }
-    } catch (err) {
-      console.error("Upload error:", err);
-      toast.error("Upload failed. You can also paste an external link.");
-    } finally {
-      setUploadingDoc(null);
+  // Keep selected files in the browser until the survey is saved.
+  const handleUploadFile = (docKey: DocumentKey, file: File) => {
+    if (!["image/jpeg", "image/png", "application/pdf"].includes(file.type)) {
+      toast.error("Select a JPEG, PNG or PDF document.");
+      return;
     }
+    if (!file.size || file.size > 25 * 1024 * 1024) {
+      toast.error("Select a non-empty document of 25 MiB or smaller.");
+      return;
+    }
+    const previewUrl = selectPendingDocument(pendingDocuments.current, docKey, file);
+    setDocuments((prev) => ({ ...prev, [docKey]: previewUrl }));
   };
 
   const handleDocumentUrlChange = (docKey: DocumentKey, url: string) => {
+    removePendingDocument(pendingDocuments.current, docKey);
     setDocuments((prev) => ({
       ...prev,
       [docKey]: url,
@@ -526,6 +514,7 @@ export function AdmissionFormDialog({
   };
 
   const handleClearDocument = (docKey: DocumentKey) => {
+    removePendingDocument(pendingDocuments.current, docKey);
     setDocuments((prev) => {
       const updated = { ...prev };
       delete updated[docKey];
@@ -554,11 +543,21 @@ export function AdmissionFormDialog({
     if (!fields || fields.length === 0) return true;
 
     if (stepIndex === 3 && mode === "create" && !form.getValues("assignedToUserId")) {
-      form.setError("assignedToUserId", { message: "Please select a staff member" });
+      const error = { type: "required", message: "Please select a staff member" };
+      form.setError("assignedToUserId", error);
+      handleInvalidSubmit({ assignedToUserId: error });
       return false;
     }
 
     const result = await form.trigger(fields);
+    if (!result) {
+      const errors: FieldErrors<AdmissionFormValues> = {};
+      for (const field of fields) {
+        const error = form.getFieldState(field).error;
+        if (error) errors[field] = error;
+      }
+      handleInvalidSubmit(errors);
+    }
     return result;
   };
 
@@ -596,148 +595,177 @@ export function AdmissionFormDialog({
   };
 
   const isCommissionValid = () => {
-    if (!selectedCourse || !roleMatch) return true;
+    if (!selectedCourse || !canEditAgentDetails) return true;
     const commission = form.getValues("agentCommission") || 0;
     if (commission === 0 || !commission) return true;
     const totalFee =
-      (selectedCourse?.admissionFee || 0) +
-      (selectedCourse?.courseFee || 0) +
-      (selectedCourse?.semesterFee || 0);
+      Number(selectedCourse?.admissionFee || 0) +
+      Number(selectedCourse?.courseFee || 0) +
+      Number(selectedCourse?.semesterFee || 0);
     return commission <= totalFee;
   };
 
   // Form submission
   const onSubmit = async (data: AdmissionFormValues) => {
+    if (savingRef.current) return;
     if (mode === "create" && !data.assignedToUserId) {
-      form.setError("assignedToUserId", { message: "Please select a staff member" });
-      setCurrentStep(3);
+      const error = { type: "required", message: "Please select a staff member" };
+      form.setError("assignedToUserId", error);
+      handleInvalidSubmit({ assignedToUserId: error });
       return;
     }
     if (!isCommissionValid()) {
-      toast.error("Agent discount should be less than or equal to total price.");
+      const error = { type: "validate", message: "Agent discount should be less than or equal to total price." };
+      form.setError("agentCommission", error);
+      handleInvalidSubmit({ agentCommission: error });
       return;
     }
 
-    let existingTimelineStep = "SURVEY_COMPLETED";
-    if (mode === "edit" && admission?.additionalNotes) {
-      try {
-        const parsed = JSON.parse(admission.additionalNotes);
-        if (parsed?.timelineStep) existingTimelineStep = parsed.timelineStep;
-      } catch {
-        // legacy
-      }
+    if (mode === "edit" && !admission?.id) {
+      toast.error("No installation record ID found for update");
+      return;
     }
-
-    // Serialize documents & residence type into additionalNotes
-    const serializedDocuments = JSON.stringify({
-      residenceType,
-      documents,
-      notes: documentNotes || "",
-      timelineStep: existingTimelineStep,
-      surveyDate: new Date().toISOString(),
-    });
-
-    if (mode === "create") {
-      const createData: {
-        candidateName: string;
-        mobileNumber: string;
-        address: string;
-        courseId: string;
-        email?: string;
-        gender?: AdmissionGender;
-        dateOfBirth?: Date;
-        leadSource?: string;
-        lastQualification?: string;
-        yearOfPassing?: number;
-        percentageCGPA?: string;
-        instituteName?: string;
-        additionalNotes?: string;
-        createdAt?: Date;
-        agentName?: string;
-        agentCommission?: number;
-        assignedToUserId: string;
-        enquiryId?: string;
-      } = {
-        candidateName: data.candidateName,
-        mobileNumber: data.mobileNumber,
-        address: data.address,
-        courseId: data.courseId,
-        email: data.email || undefined,
-        gender: data.gender,
-        dateOfBirth: data.dateOfBirth,
-        leadSource: data.leadSource,
-        lastQualification: data.lastQualification || undefined,
-        yearOfPassing: data.yearOfPassing || undefined,
-        percentageCGPA: data.percentageCGPA || undefined,
-        instituteName: data.instituteName || undefined,
-        additionalNotes: serializedDocuments,
-        createdAt: data.createdAt || new Date(),
-        agentName: undefined,
-        agentCommission: undefined,
-        assignedToUserId: data.assignedToUserId || "",
-        enquiryId: enquiryData?.id || undefined,
-      };
-
-      if (roleMatch) {
-        if (data.agentName) createData.agentName = data.agentName;
-        if (data.agentCommission !== undefined)
-          createData.agentCommission = data.agentCommission;
+    savingRef.current = true;
+    setIsSaving(true);
+    try {
+      const savedDocuments = await uploadSurveyDocumentDrafts({ ...documents }, pendingDocuments.current, async (file, key) => {
+        setUploadingDoc(key as DocumentKey);
+        const compressedFile = await compressImageFile(file, 1600, 1600, 0.82);
+        return uploadDocumentFile(compressedFile);
+      });
+      let existingTimelineStep = "SURVEY_COMPLETED";
+      if (mode === "edit" && admission?.additionalNotes) {
+        try {
+          const parsed = JSON.parse(admission.additionalNotes);
+          if (parsed?.timelineStep) existingTimelineStep = parsed.timelineStep;
+        } catch {
+          // legacy
+        }
       }
 
-      executeCreate(createData);
-    } else {
-      if (!admission?.id) {
-        toast.error("No installation record ID found for update");
-        return;
-      }
+      // Serialize documents & residence type into additionalNotes
+      const serializedDocuments = JSON.stringify({
+        residenceType,
+        documents: savedDocuments,
+        notes: documentNotes || "",
+        timelineStep: existingTimelineStep,
+        surveyDate: new Date().toISOString(),
+      });
 
-      const updateData: {
-        id: string;
-        candidateName?: string;
-        mobileNumber?: string;
-        email?: string | undefined;
-        gender?: AdmissionGender | undefined;
-        dateOfBirth?: Date | undefined;
-        address?: string;
-        leadSource?: string | undefined;
-        lastQualification?: string | undefined;
-        yearOfPassing?: number | undefined;
-        percentageCGPA?: string | undefined;
-        instituteName?: string | undefined;
-        additionalNotes?: string | undefined;
-        createdAt?: Date | undefined;
-        courseId?: string | undefined;
-        agentName?: string | undefined;
-        agentCommission?: number | undefined;
-      } = {
-        id: admission.id,
-        candidateName: data.candidateName,
-        mobileNumber: data.mobileNumber,
-        email: data.email || undefined,
-        gender: data.gender,
-        dateOfBirth: data.dateOfBirth,
-        address: data.address,
-        leadSource: data.leadSource,
-        lastQualification: data.lastQualification,
-        yearOfPassing: data.yearOfPassing,
-        percentageCGPA: data.percentageCGPA,
-        instituteName: data.instituteName,
-        additionalNotes: serializedDocuments,
-        createdAt: data.createdAt,
-        courseId: data.courseId,
-      };
+      if (mode === "create") {
+        const createData: {
+          candidateName: string;
+          mobileNumber: string;
+          address: string;
+          courseId: string;
+          email?: string;
+          gender?: AdmissionGender;
+          dateOfBirth?: Date;
+          leadSource?: string;
+          lastQualification?: string;
+          yearOfPassing?: number;
+          percentageCGPA?: string;
+          instituteName?: string;
+          additionalNotes?: string;
+          createdAt?: Date;
+          agentName?: string;
+          agentCommission?: number;
+          assignedToUserId: string;
+          enquiryId?: string;
+        } = {
+          candidateName: data.candidateName,
+          mobileNumber: data.mobileNumber,
+          address: data.address,
+          courseId: data.courseId,
+          email: data.email || undefined,
+          gender: data.gender,
+          dateOfBirth: data.dateOfBirth,
+          leadSource: data.leadSource,
+          lastQualification: data.lastQualification || undefined,
+          yearOfPassing: data.yearOfPassing || undefined,
+          percentageCGPA: data.percentageCGPA || undefined,
+          instituteName: data.instituteName || undefined,
+          additionalNotes: serializedDocuments,
+          createdAt: data.createdAt || new Date(),
+          agentName: undefined,
+          agentCommission: undefined,
+          assignedToUserId: data.assignedToUserId || "",
+          enquiryId: enquiryData?.id || undefined,
+        };
 
-      if (roleMatch) {
-        if (data.agentName !== undefined)
-          updateData.agentName = data.agentName ?? undefined;
-        if (data.agentCommission !== undefined)
-          updateData.agentCommission = data.agentCommission;
+        if (canEditAgentDetails) {
+          if (data.agentName) createData.agentName = data.agentName;
+          if (data.agentCommission !== undefined)
+            createData.agentCommission = data.agentCommission;
+        }
+
+        await executeCreate(createData);
+      } else {
+        if (!admission?.id) {
+          toast.error("No installation record ID found for update");
+          return;
+        }
+
+        const updateData: {
+          id: string;
+          candidateName?: string;
+          mobileNumber?: string;
+          email?: string | undefined;
+          gender?: AdmissionGender | undefined;
+          dateOfBirth?: Date | undefined;
+          address?: string;
+          leadSource?: string | undefined;
+          lastQualification?: string | undefined;
+          yearOfPassing?: number | undefined;
+          percentageCGPA?: string | undefined;
+          instituteName?: string | undefined;
+          additionalNotes?: string | undefined;
+          createdAt?: Date | undefined;
+          courseId?: string | undefined;
+          agentName?: string | undefined;
+          agentCommission?: number | undefined;
+        } = {
+          id: admission.id,
+          candidateName: data.candidateName,
+          mobileNumber: data.mobileNumber,
+          email: data.email || undefined,
+          gender: data.gender,
+          dateOfBirth: data.dateOfBirth,
+          address: data.address,
+          leadSource: data.leadSource,
+          lastQualification: data.lastQualification,
+          yearOfPassing: data.yearOfPassing,
+          percentageCGPA: data.percentageCGPA,
+          instituteName: data.instituteName,
+          additionalNotes: serializedDocuments,
+          createdAt: data.createdAt,
+          courseId: data.courseId,
+        };
+
+        if (canEditAgentDetails) {
+          if (data.agentName !== undefined)
+            updateData.agentName = data.agentName ?? undefined;
+          if (data.agentCommission !== undefined)
+            updateData.agentCommission = data.agentCommission;
+        }
+        await executeUpdate(updateData);
       }
-      executeUpdate(updateData);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not save the survey documents.");
+    } finally {
+      setUploadingDoc(null);
+      savingRef.current = false;
+      setIsSaving(false);
     }
   };
 
   const handleOpenChange = (newOpen: boolean) => {
+    if (!newOpen && savingRef.current) return;
+    if (!newOpen) {
+      discardPendingDocuments(pendingDocuments.current);
+      setDocuments({});
+      setActiveCameraField(null);
+    }
     if (!newOpen && !isExecuting) {
       setCurrentStep(0);
       form.reset();
@@ -836,7 +864,17 @@ export function AdmissionFormDialog({
         {/* Form Content */}
         <div className="flex-1 overflow-y-auto pr-1">
           <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+            <form onSubmit={form.handleSubmit(onSubmit, handleInvalidSubmit)} className="space-y-4">
+              {showValidationErrors && Object.keys(form.formState.errors).length > 0 && (
+                <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">
+                  <p className="font-medium">Please correct these fields before saving:</p>
+                  <ul className="mt-1 list-disc pl-4">
+                    {Object.entries(form.formState.errors).map(([field, error]) => (
+                      error?.message ? <li key={field}>{String(error.message)}</li> : null
+                    ))}
+                  </ul>
+                </div>
+              )}
               {/* Step 1: Customer Details */}
               {currentStep === 0 && (
                 <Card className="border-border/70 shadow-xs">
@@ -1190,7 +1228,7 @@ export function AdmissionFormDialog({
                               {hasDocument ? (
                                 <Badge className="bg-emerald-600/15 text-emerald-700 dark:text-emerald-300 text-[10px] px-1.5 py-0 gap-1 border-0">
                                   <Check className="h-3 w-3" />
-                                  Linked
+                                  {currentUrl.startsWith("blob:") ? "Not saved yet" : "Linked"}
                                 </Badge>
                               ) : (
                                 <span className="text-[11px] text-muted-foreground italic">Optional</span>
@@ -1203,8 +1241,8 @@ export function AdmissionFormDialog({
                               {/* Direct Link Input */}
                               <div className="relative flex-1">
                                 <Input
-                                  placeholder="Document link (or file URL)..."
-                                  value={currentUrl}
+                                  placeholder={currentUrl.startsWith("blob:") ? "File selected — save survey to upload" : "Document link (or file URL)..."}
+                                  value={currentUrl.startsWith("blob:") ? "" : currentUrl}
                                   onChange={(e) => handleDocumentUrlChange(field.key, e.target.value)}
                                   className="h-8 text-xs font-mono pr-7"
                                 />
@@ -1226,7 +1264,7 @@ export function AdmissionFormDialog({
                                   type="button"
                                   variant="outline"
                                   size="sm"
-                                  disabled={isUploading}
+                                  disabled={uploadingDoc !== null}
                                   onClick={() => setActiveCameraField({ key: field.key, label: field.label })}
                                   className="h-8 px-2.5 text-xs gap-1.5 font-medium"
                                   title="Take photo using camera"
@@ -1253,7 +1291,7 @@ export function AdmissionFormDialog({
                                   type="button"
                                   variant="outline"
                                   size="sm"
-                                  disabled={isUploading}
+                                  disabled={uploadingDoc !== null}
                                   onClick={() => fileInputRefs.current[field.key]?.click()}
                                   className="h-8 px-2.5 text-xs gap-1.5"
                                   title="Browse and upload document file (image or PDF)"
@@ -1310,8 +1348,8 @@ export function AdmissionFormDialog({
                       }}
                       title={`Capture ${activeCameraField.label}`}
                       docKey={activeCameraField.key}
-                      onCaptureSuccess={(url) => {
-                        handleDocumentUrlChange(activeCameraField.key, url);
+                      onCaptureSuccess={(file) => {
+                        handleUploadFile(activeCameraField.key, file);
                       }}
                     />
                   )}
@@ -1424,7 +1462,7 @@ export function AdmissionFormDialog({
                       )}
 
                       {/* Agent discount section if permitted */}
-                      {roleMatch && (
+                      {canEditAgentDetails && (
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2">
                           <FormField
                             control={form.control}
@@ -1468,7 +1506,7 @@ export function AdmissionFormDialog({
                         </div>
                       )}
 
-                      {roleMatch && selectedCourse && !isCommissionValid() && (
+                      {canEditAgentDetails && selectedCourse && !isCommissionValid() && (
                         <div className="text-xs text-red-600 font-medium">
                           Agent discount exceeds total fee for selected system capacity
                         </div>
@@ -1670,8 +1708,8 @@ export function AdmissionFormDialog({
               <Button
                 type="submit"
                 size="sm"
-                onClick={form.handleSubmit(onSubmit)}
-                disabled={isExecuting}
+                onClick={form.handleSubmit(onSubmit, handleInvalidSubmit)}
+                disabled={isExecuting || uploadingDoc !== null}
                 className="gap-1.5 text-xs h-9"
               >
                 {isExecuting ? (

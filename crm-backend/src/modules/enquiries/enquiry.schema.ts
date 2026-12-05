@@ -18,7 +18,7 @@ export const enquiryFilterSchema = z.object({
   sortBy: z.enum(['createdAt', 'candidateName', 'status', 'updatedAt', 'lastContactDate']).default('createdAt'),
   sortOrder: z.enum(['asc', 'desc']).default('desc'),
   page: z.coerce.number().int().min(1).default(1),
-  limit: z.coerce.number().int().min(1).max(100).default(20),
+  limit: z.coerce.number().int().min(1).max(100).default(10),
 });
 
 export const createEnquirySchema = z.object({
@@ -37,8 +37,8 @@ export const createEnquirySchema = z.object({
   assignedToUserId: z.string().optional().nullable(),
   createdByUserId: z.string().min(1).optional(),
   status: z.enum([
-    'NEW', 'CONTACTED', 'CONFIRMED', 'NOT_INTERESTED',
-    'FOLLOW_UP', 'DROPPED', 'INVALID'
+    'NEW', 'CONTACTED', 'CONFIRMED', 'NOT_INTERESTED', 'NOT_ATTENDING',
+    'FOLLOW_UP', 'DROPPED', 'INVALID', 'COMPLETED'
   ]).default('NEW'),
 });
 
@@ -46,8 +46,8 @@ export const updateEnquirySchema = createEnquirySchema.omit({ createdByUserId: t
 
 export const changeEnquiryStatusSchema = z.object({
   status: z.enum([
-    'NEW', 'CONTACTED', 'CONFIRMED', 'NOT_INTERESTED',
-    'FOLLOW_UP', 'DROPPED', 'INVALID'
+    'NEW', 'CONTACTED', 'CONFIRMED', 'NOT_INTERESTED', 'NOT_ATTENDING',
+    'FOLLOW_UP', 'DROPPED', 'INVALID', 'COMPLETED'
   ]),
   remarks: z.string().optional().nullable(),
 });

@@ -111,3 +111,39 @@ does not repair precision already lost in historical floating-point data.
 Regenerate the Prisma client after the schema change. Coordinate the response
 string handling with the frontend before deploying the backend and migration.
 "# zeeone_backend2" 
+
+## Meta Lead Ads
+
+See [Meta webhook setup](docs/meta-leads.md) for callback URLs, environment variables, the database migration, and recovery scheduling.
+
+## Site survey deadlines
+
+Completed enquiries trigger a 72-hour site survey deadline and overdue in-app
+alerts for the assigned employee, branch managers, and admins. See
+[site survey alert setup](docs/site-survey-alerts.md) for the direct-database
+worker, hourly GitHub Actions schedule, database secret, and tests.
+
+
+### Invoice customer dropdown pagination
+
+`GET /api/v1/customers/invoice-options/page?page=1&search=example` requires the
+existing customer-route authentication. `page` defaults to 1 (integer, 1–1,000,000);
+`search` defaults to empty (maximum 160 characters). Each response includes at most
+10 customers:
+
+```json
+{"success":true,"data":{"customers":[],"page":1,"hasMore":false}}
+```
+
+Customers retain the invoice option fields (`id`, `name`, `email`, `phone`,
+`address`, `state`, `gstin`, `savedCustomer`, and optional `sourceType`). Saved
+customers, admissions, and enquiries are merged by normalized email, then phone,
+then name before search and pagination. Search matches name, email, or phone
+case-insensitively and treats wildcard characters literally. Pages use stable
+name/ID ordering; `hasMore` is determined with one extra database row. The original
+`/invoice-options` response remains available for existing proposal callers.
+
+The invoice dropdown requests the next page when row 5, 15, 25, etc. is visible
+(or passed during fast scrolling). Search waits 250 ms and starts again at page 1;
+obsolete requests are cancelled and cannot replace the new results. Failed pages
+can be retried without skipping a page. No database migration is required.

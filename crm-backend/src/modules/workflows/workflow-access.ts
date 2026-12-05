@@ -38,7 +38,7 @@ export function requireWorkflowAccess(user: WorkflowUser, module: string, operat
       'service-actions': ['services', 'projects'],
       'dashboard': ['dashboard'],
     };
-    const permissions = user.permissions ?? getUserEffectivePermissions(user);
+    const permissions = role === 'telecaller' ? getUserEffectivePermissions(user) : user.permissions ?? getUserEffectivePermissions(user);
 
     if (permissions.includes('*') || permissions.includes('all')) return;
     if (features[module]?.some(feature => permissions.includes(feature))) return;

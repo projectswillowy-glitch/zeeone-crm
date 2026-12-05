@@ -103,6 +103,7 @@ export default function CreateServiceBillModal({
  const [services, setServices] = useState<Service[]>([]);
  const [selectedServices, setSelectedServices] = useState<string[]>([]);
  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [datePickerOpen, setDatePickerOpen] = useState<string | null>(null);
 
  // --- Calculate Total Amount ---
  const calculateTotal = () => {
@@ -301,9 +302,9 @@ export default function CreateServiceBillModal({
      {/* Bill Date */}
      <div className="space-y-2">
       <Label>Bill Date</Label>
-      <Popover>
+      <Popover open={datePickerOpen === "bill"} onOpenChange={open => setDatePickerOpen(open ? "bill" : null)}>
        <PopoverTrigger asChild>
-        <Button
+        <Button type="button"
          variant="outline"
          className={cn(
           "w-full justify-start text-left font-normal",
@@ -322,7 +323,7 @@ export default function CreateServiceBillModal({
         <Calendar
          mode="single"
          selected={serviceBillForm.watch("billDate")}
-         onSelect={(date) => serviceBillForm.setValue("billDate", date as Date)}
+         onSelect={date => { if (date) { serviceBillForm.setValue("billDate", date); setDatePickerOpen(null); } }}
          captionLayout="dropdown"
          fromYear={2000}
          toYear={2050}

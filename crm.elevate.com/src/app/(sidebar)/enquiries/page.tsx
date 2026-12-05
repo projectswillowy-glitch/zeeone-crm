@@ -73,7 +73,7 @@ export default function EnquiriesPage() {
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounce(search, 300);
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const [pageSize, setPageSize] = useState(10);
   const [enquiries, setEnquiries] = useState<Enquiry[]>([]);
   const [pagination, setPagination] = useState<{
     page: number;
@@ -494,7 +494,7 @@ export default function EnquiriesPage() {
                       <TableHead>Customer</TableHead>
                       <TableHead>Contact</TableHead>
                       <TableHead>Required Capacity</TableHead>
-                      <TableHead>Status</TableHead>
+                      <TableHead>Source</TableHead>
                       <TableHead>Assigned To</TableHead>
                       <TableHead>Assigned By</TableHead>
                       <TableHead>Date</TableHead>
@@ -517,6 +517,9 @@ export default function EnquiriesPage() {
                         <TableCell>
                           <div>
                             <div className="font-semibold text-foreground">{enquiry.candidateName}</div>
+                            <div className="mt-1">
+                              <StatusBadge status={enquiry.status} />
+                            </div>
                             {enquiry.email && (
                               <div className="text-xs text-muted-foreground">{enquiry.email}</div>
                             )}
@@ -538,7 +541,11 @@ export default function EnquiriesPage() {
                           </div>
                         </TableCell>
                         <TableCell>
-                          <StatusBadge status={enquiry.status} />
+                          <div className="text-sm">
+                            {enquiry.enquirySource?.name || (
+                              <span className="text-muted-foreground italic">Not specified</span>
+                            )}
+                          </div>
                         </TableCell>
                         <TableCell>
                           <div className="text-sm">

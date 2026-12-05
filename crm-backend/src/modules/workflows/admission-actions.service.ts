@@ -1,4 +1,5 @@
 import { moneySchema } from '../../shared/utils/money.schemas.js';
+import { validateSurveyDocumentReferences } from '../survey-documents/survey-document.service.js';
 import { ForbiddenError } from '../../errors/app-error.js';
 import { getUserEffectivePermissions } from './support/lib/permissions.js';
 import type { PrismaClient } from '@prisma/client';
@@ -14,19 +15,34 @@ import { invalidateDashboardCache } from "./support/lib/cache/cache-invalidation
 import { normalizePagination, validateSortField, validateSortOrder, buildPaginationResult, } from "./support/lib/pagination-utils.js";
 export function createAdmissionActionsService(prisma: PrismaClient, currentUser: WorkflowUser) {
     async function getCurrentUser() { return currentUser; }
+    function readTimelineStep(notes: string | null): string | null {
+        if (!notes) return null;
+        try {
+            const step = JSON.parse(notes)?.timelineStep;
+            return typeof step === 'string' ? step : null;
+        } catch {
+            return null;
+        }
+    }
     const agentRoles = ["manager", "admin", "counsellor"];
     const normalizedRole = (role?: string | null) => (role || '').toLowerCase().trim();
     const isManager = (role?: string | null) => ['manager', 'branch manager'].includes(normalizedRole(role));
     const isManagerOrAdmin = (role?: string | null) => normalizedRole(role) === 'admin' || isManager(role);
+    function surveyMutationWhere(id: string): Prisma.AdmissionWhereUniqueInput {
+        const role = normalizedRole(currentUser.role);
+        if (role === 'admin') return { id };
+        if (role === 'telecaller') return { id, assignedToUserId: currentUser.id };
+        throw new ForbiddenError('Insufficient permissions');
+    }
     const isEligibleAssignee = (user: { role?: string | null; userRole?: { permissions: string[] } | null; permissions?: string[] }) =>
         !isManager(user.role) && getUserEffectivePermissions(user).some((permission) => ['*', 'all', 'projects'].includes(permission));
 
     async function getEligibleAssignee(id: string, branch?: string | null) {
         const assignee = await prisma.user.findUnique({
             where: { id },
-            select: { id: true, role: true, branch: true, banned: true, userRole: { select: { permissions: true } } },
+            select: { id: true, role: true, branch: true, banned: true, isActive: true, userRole: { select: { permissions: true } } },
         });
-        if (!assignee || assignee.banned || !isEligibleAssignee(assignee) || (branch && assignee.branch !== branch)) {
+        if (!assignee || assignee.isActive === false || assignee.banned || !isEligibleAssignee(assignee) || (branch && assignee.branch !== branch)) {
             throw new Error('Select an active user with Site Surveys & Projects permission');
         }
         return assignee;
@@ -125,6 +141,7 @@ export function createAdmissionActionsService(prisma: PrismaClient, currentUser:
     async function createAdmission(input: unknown, logStep?: (step: string, fields?: Record<string, unknown>) => void) {
         logStep?.('input_validation_started');
         const parsedInput = createAdmissionSchema.parse(input ?? {});
+        await validateSurveyDocumentReferences(prisma, currentUser.id, parsedInput.additionalNotes);
         logStep?.('input_validation_succeeded', { hasEnquiry: Boolean(parsedInput.enquiryId) });
         try {
             logStep?.('current_user_lookup_started');
@@ -255,26 +272,22 @@ export function createAdmissionActionsService(prisma: PrismaClient, currentUser:
         return { success: true, message: 'Installation progress updated successfully' };
     }
     async function updateAdmission(input: unknown) {
-        if (!["admin"].includes(currentUser.role || ''))
-            throw new ForbiddenError('Insufficient permissions');
         const parsedInput = updateAdmissionSchema.parse(input ?? {});
+        const where = surveyMutationWhere(parsedInput.id);
         try {
             const user = await getCurrentUser();
             const { id, ...updateData } = parsedInput;
             // Check if admission exists
             const existingAdmission = await prisma.admission.findUnique({
-                where: { id },
+                where,
                 include: { course: true },
             });
             if (!existingAdmission) {
-                throw new Error("Admission not found");
+                throw new ForbiddenError('Site survey not found or access denied');
             }
             // Build update data
+            await validateSurveyDocumentReferences(prisma, user.id, updateData.additionalNotes, existingAdmission.additionalNotes);
             const data: Record<string, unknown> = {};
-            const eligibleForAgentCommission = user.role && agentRoles.includes(user?.role?.toLocaleLowerCase());
-            if (!eligibleForAgentCommission && (updateData.agentName || updateData.agentCommission)) {
-                throw new Error("You don't have permission to add agent details");
-            }
             // Basic fields
             if (updateData.candidateName)
                 data.candidateName = updateData.candidateName;
@@ -304,18 +317,23 @@ export function createAdmissionActionsService(prisma: PrismaClient, currentUser:
                 data.status = updateData.status;
             if (updateData.createdAt)
                 data.createdAt = updateData.createdAt;
-            if (updateData.agentName || updateData.agentCommission) {
-                data.agentName = updateData.agentName || null;
-                data.agentCommission = updateData.agentCommission || null;
+            if (updateData.agentName !== undefined) data.agentName = updateData.agentName || null;
+            if (updateData.agentCommission !== undefined) data.agentCommission = updateData.agentCommission;
+            if (updateData.agentName !== undefined || updateData.agentCommission !== undefined) {
                 data.handledBy = { connect: { id: user.id } };
+            }
+            let balance = existingAdmission.balance;
+            if (updateData.agentCommission !== undefined) {
+                const balanceBeforeDiscount = new Prisma.Decimal(existingAdmission.balance).plus(existingAdmission.agentCommission ?? 0);
+                balance = calculateBalance(balanceBeforeDiscount, updateData.agentCommission);
             }
             // Handle course change
             if (updateData.courseId) {
                 data.course = { connect: { id: updateData.courseId } };
             }
             const admission = await prisma.admission.update({
-                where: { id },
-                data: { ...data, balance: calculateBalance(existingAdmission.balance, updateData.agentCommission || 0) },
+                where,
+                data: { ...data, balance },
                 include: {
                     course: {
                         select: {
@@ -348,26 +366,26 @@ export function createAdmissionActionsService(prisma: PrismaClient, currentUser:
             };
         }
         catch (error) {
+            if (error instanceof ForbiddenError) throw error;
             console.error("Error updating admission:", error);
             throw new Error("Failed to update admission");
         }
     }
     async function deleteAdmission(input: unknown) {
-        if (!["admin"].includes(currentUser.role || ''))
-            throw new ForbiddenError('Insufficient permissions');
         const parsedInput = deleteAdmissionSchema.parse(input ?? {});
+        const where = surveyMutationWhere(parsedInput.id);
         try {
             const { id } = parsedInput;
             // Check if admission exists
             const existingAdmission = await prisma.admission.findUnique({
-                where: { id },
+                where,
             });
             if (!existingAdmission) {
-                throw new Error("Admission not found");
+                throw new ForbiddenError('Site survey not found or access denied');
             }
             // Perform soft delete by updating status to CANCELLED
             await prisma.admission.update({
-                where: { id },
+                where,
                 data: {
                     status: AdmissionStatus.CANCELLED,
                 },
@@ -376,6 +394,7 @@ export function createAdmissionActionsService(prisma: PrismaClient, currentUser:
             return { success: true, message: "Admission deleted successfully" };
         }
         catch (error) {
+            if (error instanceof ForbiddenError) throw error;
             console.error("Error deleting admission:", error);
             throw new Error("Failed to delete admission");
         }
@@ -448,7 +467,17 @@ export function createAdmissionActionsService(prisma: PrismaClient, currentUser:
                     skip,
                     take: limit,
                     orderBy: { [sortBy]: sortOrder },
-                    include: {
+                    select: {
+                        id: true,
+                        admissionNumber: true,
+                        candidateName: true,
+                        mobileNumber: true,
+                        email: true,
+                        status: true,
+                        createdAt: true,
+                        assignedToUserId: true,
+                        // Read the stage here without sending the notes/document JSON to the list.
+                        additionalNotes: true,
                         assignedTo: { select: { id: true, name: true } },
                         course: {
                             select: {
@@ -456,22 +485,19 @@ export function createAdmissionActionsService(prisma: PrismaClient, currentUser:
                                 name: true,
                             },
                         },
-                        createdBy: {
-                            select: {
-                                id: true,
-                                name: true,
-                                email: true,
-                            },
-                        },
                     },
                 }),
                 prisma.admission.count({ where }),
             ]);
             const pagination = buildPaginationResult(totalCount, page, limit);
+            const surveySummaries = admissions.map(({ additionalNotes, ...survey }) => ({
+                ...survey,
+                timelineStep: readTimelineStep(additionalNotes),
+            }));
             return {
                 success: true,
                 data: {
-                    admissions,
+                    admissions: surveySummaries,
                     totalCount,
                     currentPage: page,
                     totalPages: pagination.totalPages,
@@ -601,7 +627,7 @@ export function createAdmissionActionsService(prisma: PrismaClient, currentUser:
         const branch = isManager(role) ? currentUser.branch : undefined;
         if (isManager(role) && !branch) return { success: true, data: [] };
         const users = await prisma.user.findMany({
-            where: { OR: [{ banned: false }, { banned: null }], ...(branch ? { branch } : {}) },
+            where: { isActive: true, OR: [{ banned: false }, { banned: null }], ...(branch ? { branch } : {}) },
             select: { id: true, name: true, role: true, branch: true, userRole: { select: { permissions: true } } },
             orderBy: { name: 'asc' },
         });

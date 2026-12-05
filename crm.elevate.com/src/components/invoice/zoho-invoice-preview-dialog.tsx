@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { InvoiceWithItems, InvoiceStatus } from "@/types/invoice";
 import { formatCurrency } from "@/lib/utils";
+import { cleanDescription, getInvoiceItemBreakdown } from "@/lib/invoice-item-pricing";
 import { downloadZohoInvoicePdf, getZohoInvoicePdfBlobUrl } from "@/lib/invoice-zoho-pdf";
 import { toast } from "sonner";
 import { openPdfViewer } from "@/lib/open-pdf-viewer";
@@ -444,7 +445,9 @@ export function ZohoInvoicePreviewDialog({
                       <th className="py-2.5 px-3 text-center w-12">#</th>
                       <th className="py-2.5 px-4">Item & Description</th>
                       <th className="py-2.5 px-3 text-right w-16">Qty</th>
-                      <th className="py-2.5 px-4 text-right w-28">Rate</th>
+                      <th className="py-2.5 px-4 text-right w-28">System Price</th>
+                      <th className="py-2.5 px-4 text-right">KSEB Price</th>
+                      <th className="py-2.5 px-4 text-right">After Subsidy</th>
                       <th className="py-2.5 px-4 text-right w-32">Amount</th>
                     </tr>
                   </thead>
@@ -460,34 +463,40 @@ export function ZohoInvoicePreviewDialog({
                             lineTotal: invoice.subtotal || invoice.totalAmount,
                           },
                         ]
-                    ).map((item, idx) => (
-                      <tr
-                        key={item.id || idx}
-                        style={{
-                          backgroundColor: idx % 2 === 1 ? "#f8fafc" : "#ffffff",
-                        }}
-                      >
-                        <td className="py-3 px-3 text-center text-slate-400 font-medium">
-                          {idx + 1}
-                        </td>
-                        <td className="py-3 px-4 font-medium text-slate-900">
-                          {item.itemDescription}
-                        </td>
-                        <td className="py-3 px-3 text-right text-slate-700">
-                          {item.quantity}
-                        </td>
-                        <td className="py-3 px-4 text-right text-slate-700 font-mono">
-                          {formatCurrency(Number(item.unitPrice || 0))}
-                        </td>
-                        <td className="py-3 px-4 text-right font-semibold text-slate-900 font-mono">
-                          {formatCurrency(
-                            Number(
-                              item.lineTotal || item.quantity * item.unitPrice
-                            )
-                          )}
-                        </td>
-                      </tr>
-                    ))}
+                    ).map((item, idx) => {
+                      const { systemPrice, ksebPrice, afterSubsidy, lineTotal } = getInvoiceItemBreakdown(item);
+                      return (
+
+                        <tr
+                          key={item.id || idx}
+                          style={{
+                            backgroundColor: idx % 2 === 1 ? "#f8fafc" : "#ffffff",
+                          }}
+                        >
+                          <td className="py-3 px-3 text-center text-slate-400 font-medium">
+                            {idx + 1}
+                          </td>
+                          <td className="py-3 px-4 font-medium text-slate-900">
+                            {cleanDescription(item.itemDescription) || "Service Item"}
+                          </td>
+                          <td className="py-3 px-3 text-right text-slate-700">
+                            {item.quantity}
+                          </td>
+                          <td className="py-3 px-4 text-right text-slate-700 font-mono">
+                            {formatCurrency(systemPrice)}
+                          </td>
+                          <td className="py-3 px-4 text-right text-slate-700">
+                            {ksebPrice == null ? "—" : formatCurrency(Number(ksebPrice))}
+                          </td>
+                          <td className="py-3 px-4 text-right text-slate-700">
+                            {afterSubsidy == null ? "—" : formatCurrency(afterSubsidy)}
+                          </td>
+                          <td className="py-3 px-4 text-right font-semibold text-slate-900 font-mono">
+                            {formatCurrency(lineTotal)}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

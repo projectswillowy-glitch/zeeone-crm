@@ -1,3 +1,8 @@
+import { canViewFinancialReport } from '@/features/financial-reports/permissions';
+import { canViewExpenseAnalysis } from '@/features/expense-reports/permissions';
+import { canViewSiteSurveyReports } from '@/features/site-survey-reports/permissions';
+import { canViewBranchAnalytics } from '@/features/branch-reports/permissions';
+import { hasFeatureAccess } from '@/lib/permissions';
 import { auth } from '@/lib/auth';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
@@ -86,17 +91,17 @@ export default async function ReportsPage() {
       accessRoles: ['admin', 'executive'],
     },
     {
-      id: 'admission-payment',
-      title: 'Admission Payments',
+      id: 'site-survey',
+      title: 'Site Survey Reports',
       description:
-        'Student course fee collection status, payment method breakdown, and outstanding balance tracking.',
+        'Survey stages, document readiness, installation progress, collections, and customer balances.',
       icon: IconCash,
-      href: '/reports/admission-payment',
+      href: '/reports/site-survey',
       features: [
-        'Course Fee Tracking',
-        'Outstanding Balances',
-        'Collection Reports',
-        'Payment History',
+        'Survey Progress',
+        'Document Readiness',
+        'Installation Stages',
+        'Collections & Balances',
       ],
       accessRoles: ['admin', 'executive'],
     },
@@ -104,17 +109,17 @@ export default async function ReportsPage() {
       id: 'expense',
       title: 'Expense Analysis',
       description:
-        'Operational expense tracking, category breakdowns, vendor disbursements, and cost optimization.',
+        'Expense transactions, category totals, recorder analysis, and monthly spending trends.',
       icon: IconReceipt,
       href: '/reports/expense',
-      features: ['Category Breakdown', 'Cost Analysis', 'Budget Tracking', 'Trend Analysis'],
+      features: ['Category Breakdown', 'Transaction Ledger', 'Recorded By Analysis', 'Monthly Trends'],
       accessRoles: ['admin', 'executive'],
     },
     {
       id: 'invoice',
       title: 'Invoice Reports',
       description:
-        'Billed invoice lifecycles, payment timelines, client aging analysis, and receivable forecasts.',
+        'Issued invoice values, actual paid balances, partial payments, and due-date aging.',
       icon: IconChartBar,
       href: '/reports/invoice',
       features: ['Status Tracking', 'Payment Timeline', 'Aging Analysis', 'Revenue Reports'],
@@ -124,30 +129,37 @@ export default async function ReportsPage() {
       id: 'income',
       title: 'Income Analysis',
       description:
-        'Commercial revenue performance, corporate service billings, and multi-stream earnings.',
+        'Recorded invoice payments by payment date, payment method, service category, and month.',
       icon: IconTrendingUp,
       href: '/reports/income',
-      features: ['Invoice Revenue', 'Growth Analysis', 'Source Distribution', 'Trend Forecasting'],
+      features: ['Payment Ledger', 'Monthly Collections', 'Payment Methods', 'Service Categories'],
       accessRoles: ['admin', 'executive'],
     },
     {
       id: 'pending-payment',
       title: 'Pending Payments',
       description:
-        'Actionable ledger of overdue student installments and unpaid client service bills.',
+        'Current site survey balances, customer contacts, due dates, and collection priorities.',
       icon: IconAlertTriangle,
       href: '/reports/pending-payment',
       features: [
         'Outstanding Tracking',
         'Aging Analysis',
-        'Collection Targets',
+        'Customer Balances',
         'Priority Management',
       ],
       accessRoles: ['admin', 'executive', 'telecaller'],
     },
   ];
 
-  const accessibleReports = allReports.filter((report) => report.accessRoles.includes(userRole));
+  const accessibleReports = allReports.filter((report) => {
+    if (report.id === 'telecaller') return hasFeatureAccess(session.user, 'reports');
+    if (report.id === 'branch') return canViewBranchAnalytics(session.user);
+    if (report.id === 'site-survey') return canViewSiteSurveyReports(session.user);
+    if (report.id === 'expense') return canViewExpenseAnalysis(session.user);
+    if (report.id === 'invoice' || report.id === 'income' || report.id === 'pending-payment') return canViewFinancialReport(session.user, report.id);
+    return report.accessRoles.includes(userRole);
+  });
 
   return (
     <PageContainer>

@@ -7,13 +7,16 @@ export const invoiceFilterSchema = z.object({
   startDate: z.string().optional(),
   endDate: z.string().optional(),
   page: z.coerce.number().min(1).default(1),
-  limit: z.coerce.number().min(1).max(100).default(20),
+  limit: z.coerce.number().min(1).max(100).default(10),
 });
 
 export const invoiceItemInputSchema = z.object({
   itemDescription: z.string().min(1, 'Item description is required'),
   quantity: z.coerce.number().min(1, 'Quantity must be at least 1'),
   unitPrice: moneySchema.refine((value) => value.greaterThanOrEqualTo(0), 'Unit price cannot be negative'),
+  ksebBill: moneySchema.refine((value) => value.greaterThanOrEqualTo(0), 'KSEB bill cannot be negative').optional().nullable(),
+  afterSubsidy: moneySchema.refine((value) => value.greaterThanOrEqualTo(0), 'After subsidy cannot be negative').optional().nullable(),
+  lineTotal: moneySchema.refine((value) => value.greaterThanOrEqualTo(0), 'Line total cannot be negative').optional().nullable(),
 });
 
 export const createInvoiceSchema = z.object({
@@ -70,8 +73,8 @@ export const sendInvoiceSchema = z.object({ email: z.string().email().max(254).o
 export const updateInvoiceSchema = createInvoiceSchema.partial();
 
 export type InvoiceFilterInput = z.infer<typeof invoiceFilterSchema>;
+export type InvoiceItemInput = z.infer<typeof invoiceItemInputSchema>;
 export type CreateInvoiceInput = z.infer<typeof createInvoiceSchema>;
 export type UpdateInvoiceInput = z.infer<typeof updateInvoiceSchema>;
 export type CreatePaymentInput = z.infer<typeof createPaymentSchema>;
-export type InvoiceItemInput = z.infer<typeof invoiceItemInputSchema>;
 export type PaymentSettingsInput = z.infer<typeof paymentSettingsSchema>;

@@ -1,6 +1,7 @@
 import React from "react";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
+import { CountUp } from "./count-up";
 import {
   IconArrowUpRight,
   IconArrowDownRight,
@@ -24,6 +25,7 @@ export type IndicatorColor =
 export interface KpiCardProps {
   title: string;
   value: string | number;
+  animateValue?: boolean;
   indicatorColor?: IndicatorColor | string;
   icon?: React.ReactNode;
   description?: React.ReactNode;
@@ -106,6 +108,7 @@ function getIndicatorColorClass(color?: string, title?: string): string {
 export function KpiCard({
   title,
   value,
+  animateValue = false,
   indicatorColor,
   icon,
   description,
@@ -139,7 +142,9 @@ export function KpiCard({
                   : "text-2xl sm:text-3xl md:text-4xl",
             )}
           >
-            {value}
+            {animateValue && (typeof value === 'number' || /^\d+%$/.test(value))
+              ? <CountUp value={Number(String(value).replace('%', ''))} suffix={String(value).endsWith('%') ? '%' : ''} />
+              : value}
           </span>
           {trend && (
             <span

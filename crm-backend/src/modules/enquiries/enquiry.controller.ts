@@ -1,3 +1,6 @@
+import { FeasibilityRepository } from './feasibility.repository.js';
+import { FeasibilityService } from './feasibility.service.js';
+import { feasibilitySchema } from './feasibility.schema.js';
 import { FastifyReply, FastifyRequest } from 'fastify';
 import { paginatedResponse, successResponse } from '../../utils/response.js';
 import {
@@ -13,6 +16,14 @@ import { z } from 'zod';
 import { invalidateDashboardCache } from '../workflows/support/lib/cache/cache-invalidation.js';
 
 export class EnquiryController {
+  static async updateFeasibility(request: FastifyRequest, reply: FastifyReply) {
+    const { id } = request.params as { id: string };
+    const input = feasibilitySchema.parse(request.body);
+    const service = new FeasibilityService(new FeasibilityRepository(request.server.prisma));
+    const updated = await service.update(id, input, request.user);
+    return reply.send(successResponse(updated, 'Feasibility status updated successfully'));
+  }
+
   static async listEnquiries(request: FastifyRequest, reply: FastifyReply) {
     const filters = enquiryFilterSchema.parse(request.query);
     const service = new EnquiryService(request.server.prisma);

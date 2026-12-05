@@ -24,6 +24,13 @@ export interface UserPermissionContext {
 export function getUserEffectivePermissions(user?: UserPermissionContext | null): string[] {
   if (!user) return [];
 
+  // Site Surveys & Projects is available to every telecaller, including saved roles.
+  if ((user.role || '').toLowerCase().trim() === 'telecaller') {
+    const savedPermissions = user.permissions?.length ? user.permissions : user.userRole?.permissions;
+    if (savedPermissions) return [...new Set([...savedPermissions, 'projects'])];
+  }
+
+
   // 0. If pre-resolved permissions already exist on the user, use them directly
   if (user.permissions && Array.isArray(user.permissions) && user.permissions.length > 0) {
     return user.permissions;
@@ -38,7 +45,7 @@ export function getUserEffectivePermissions(user?: UserPermissionContext | null)
 
   // 1. Explicit permissions from User's associated Role model in DB
   const roleRecordPermissions = user.userRole?.permissions;
-  if (roleRecordPermissions && roleRecordPermissions.length > 0) {
+  if (roleRecordPermissions) {
     if (roleRecordPermissions.includes('*') || roleRecordPermissions.includes('all')) {
       return ['*'];
     }
@@ -67,6 +74,7 @@ export function hasFeatureAccess(
   featureKey: FeatureKey
 ): boolean {
   if (!user) return false;
+  if (featureKey === 'projects' && (user.role || '').toLowerCase().trim() === 'telecaller') return true;
 
   const permissions = user.permissions ?? getUserEffectivePermissions(user);
 

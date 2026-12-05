@@ -71,6 +71,7 @@ export function InvoiceFormDialog({
   const router = useRouter();
   const [internalOpen, setInternalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [datePickerOpen, setDatePickerOpen] = useState<string | null>(null);
   const [receivedPayment, setReceivedPayment] = useState(false);
   const [receivedAmount, setReceivedAmount] = useState('');
   const [receivedMode, setReceivedMode] = useState('UPI');
@@ -202,10 +203,10 @@ export function InvoiceFormDialog({
                 render={({ field }) => (
                   <FormItem className="flex flex-col">
                     <FormLabel>Invoice Date</FormLabel>
-                    <Popover>
+                    <Popover open={datePickerOpen === "invoice"} onOpenChange={open => setDatePickerOpen(open ? "invoice" : null)}>
                       <PopoverTrigger asChild>
                         <FormControl>
-                          <Button
+                          <Button type="button"
                             variant="outline"
                             className={cn(
                               'w-full pl-3 text-left font-normal',
@@ -221,7 +222,7 @@ export function InvoiceFormDialog({
                         <Calendar
                           mode="single"
                           selected={field.value}
-                          onSelect={field.onChange}
+                          onSelect={date => { field.onChange(date); if (date) setDatePickerOpen(null); }}
                           disabled={(date) => date > new Date() || date < new Date('1900-01-01')}
                           initialFocus
                         />
@@ -239,10 +240,10 @@ export function InvoiceFormDialog({
                 render={({ field }) => (
                   <FormItem className="flex flex-col">
                     <FormLabel>Due Date (Optional)</FormLabel>
-                    <Popover>
+                    <Popover open={datePickerOpen === "due"} onOpenChange={open => setDatePickerOpen(open ? "due" : null)}>
                       <PopoverTrigger asChild>
                         <FormControl>
-                          <Button
+                          <Button type="button"
                             variant="outline"
                             className={cn(
                               'w-full pl-3 text-left font-normal',
@@ -262,7 +263,7 @@ export function InvoiceFormDialog({
                         <Calendar
                           mode="single"
                           selected={field.value}
-                          onSelect={field.onChange}
+                          onSelect={date => { field.onChange(date); if (date) setDatePickerOpen(null); }}
                           disabled={(date) => date < new Date()}
                           initialFocus
                         />

@@ -25,6 +25,8 @@ model User {
   banReason           String?
   banExpires          DateTime?
   password            String?
+  isActive            Boolean        @default(true)
+  authVersion         Int            @default(0)
   accounts            Account[]
   sessions            Session[]
   createdAdmissions   Admission[]    @relation("CreatedAdmissions")
@@ -48,6 +50,23 @@ model User {
   createdReceipts     Receipt[]      @relation("CreatedReceipts")
 
   @@map("user")
+}
+
+// Snapshots deliberately survive removal of an unused account.
+model UserLifecycleEvent {
+  id           String   @id @default(cuid())
+  userId       String
+  userName     String
+  actorId      String
+  actorName    String
+  action       String
+  replacementId String?
+  replacementName String?
+  transfers    Json
+  createdAt    DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@map("user_lifecycle_event")
 }
 
 model Account {
@@ -156,6 +175,7 @@ model EnquirySource {
 }
 
 model Enquiry {
+  metaLead MetaLead?
   proposals Proposal[]
   id                String         @id @default(cuid())
   candidateName     String
@@ -164,9 +184,13 @@ model Enquiry {
   email             String?
   address           String?
   status            EnquiryStatus  @default(NEW)
+  feasibilityStatus FeasibilityStatus?
+  feasibilityRemarks String?
   notes             String?
   feedback          String?
   lastContactDate   DateTime?
+  completedAt       DateTime?
+  surveyDueAt       DateTime?
   branchId          String?
   preferredCourseId String?
   assignedToUserId  String?
@@ -188,12 +212,14 @@ model Enquiry {
   enquirySource     EnquirySource? @relation(fields: [sourceId], references: [id])
   followUps         FollowUp[]
   jobLeads          JobLead[]
+  surveyAlerts      Notification[] @relation("SurveyAlerts")
 
   @@index([status])
   @@index([branchId])
   @@index([assignedToUserId])
   @@index([createdAt])
   @@index([updatedAt])
+  @@index([status, surveyDueAt])
   @@map("enquiry")
 }
 
@@ -274,6 +300,7 @@ model Admission {
   @@index([courseId])
   @@index([assignedToUserId])
   @@index([createdAt])
+  @@index([enquiryId])
   @@map("admission")
 }
 
@@ -366,8 +393,10 @@ model InvoiceItem {
   id              String   @id @default(cuid())
   itemDescription String
   quantity        Int
-  unitPrice       Decimal @db.Decimal(19, 4)
-  lineTotal       Decimal @db.Decimal(19, 4)
+  unitPrice       Decimal  @db.Decimal(19, 4)
+  ksebBill        Decimal? @default(0) @db.Decimal(19, 4) @map("kseb_bill")
+  afterSubsidy    Decimal? @db.Decimal(19, 4) @map("after_subsidy")
+  lineTotal       Decimal  @db.Decimal(19, 4)
   invoiceId       String
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
@@ -497,11 +526,16 @@ model Notification {
   isRead    Boolean          @default(false)
   createdAt DateTime         @default(now())
   updatedAt DateTime         @updatedAt
+  surveyEnquiryId String?
+  surveyAlertCycle DateTime?
+  resolvedAt DateTime?
+  surveyEnquiry Enquiry? @relation("SurveyAlerts", fields: [surveyEnquiryId], references: [id], onDelete: Cascade)
   user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@index([isRead])
   @@index([createdAt])
+  @@unique([surveyEnquiryId, surveyAlertCycle, userId])
   @@map("notification")
 }
 
@@ -510,9 +544,11 @@ enum EnquiryStatus {
   CONTACTED
   CONFIRMED
   NOT_INTERESTED
+  NOT_ATTENDING
   FOLLOW_UP
   DROPPED
   INVALID
+  COMPLETED
 }
 
 enum FollowUpStatus {
@@ -670,4 +706,103 @@ enum BillingStatus {
   UNPAID
   PAID
   PARTIALLY_PAID
+}
+
+// Durable inbox: retain the external ID even if the linked enquiry is deleted.
+model MetaLead {
+  id            String   @id
+  pageId        String
+  formId        String
+  status        String   @default("PENDING")
+  attempts      Int      @default(0)
+  nextAttemptAt DateTime @default(now())
+  lastError     String?
+  enquiryId     String?  @unique
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  enquiry       Enquiry? @relation(fields: [enquiryId], references: [id], onDelete: SetNull)
+
+  @@index([status, nextAttemptAt])
+  @@map("meta_lead")
+}
+
+// One stable backend-owned verification token; never rotate it on ordinary reads.
+model MetaIntegrationSetting {
+  id          String   @id
+  verifyToken String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("meta_integration_setting")
+}
+
+enum EnquiryImportStatus {
+  UPLOADING
+  QUEUED
+  SAVING
+  FAILED
+  COMPLETED
+}
+
+model EnquiryImportJob {
+  id           String              @id @default(cuid())
+  branchId     String
+  userId       String
+  totalRows    Int
+  totalBatches Int
+  savedRows    Int                 @default(0)
+  status       EnquiryImportStatus @default(UPLOADING)
+  error        String?
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+  batches      EnquiryImportBatch[]
+
+  @@index([status, createdAt])
+}
+
+model EnquiryImportBatch {
+  jobId     String
+  number    Int
+  rowCount  Int
+  rows      Json
+  digest    String
+  saved     Boolean          @default(false)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+  job       EnquiryImportJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@id([jobId, number])
+}
+
+enum FeasibilityStatus {
+  FEASIBILITY_PAID
+  DOCUMENTS_COLLECTED
+  MNRE_REGISTRATION
+  LOAN_PROCESSING
+  INSTALLATION
+  RF_PAID
+  COMPLETION_CERTIFICATE
+}
+
+model SurveyDocument {
+  id         String @id @default(uuid())
+  ownerId    String
+  name       String
+  mimeType   String
+  size       Int
+  chunkCount Int
+  complete   Boolean @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  chunks     SurveyDocumentChunk[]
+  @@index([ownerId])
+}
+
+model SurveyDocumentChunk {
+  documentId String
+  index      Int
+  bytes      Bytes
+  createdAt  DateTime @default(now())
+  document   SurveyDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  @@id([documentId, index])
 }

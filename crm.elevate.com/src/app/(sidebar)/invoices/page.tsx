@@ -44,7 +44,7 @@ export default function InvoicesPage() {
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounce(search, 300);
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const [pageSize, setPageSize] = useState(10);
   const [invoices, setInvoices] = useState<InvoiceWithItems[]>([]);
   const [pagination, setPagination] = useState<{
     page: number;
@@ -64,6 +64,7 @@ export default function InvoicesPage() {
   const [invoiceToDelete, setInvoiceToDelete] = useState<{
     id: string;
     invoiceNumber: string;
+    permanent: boolean;
   } | null>(null);
 
   // Zoho Preview dialog state
@@ -124,8 +125,8 @@ export default function InvoicesPage() {
     router.push(`/invoices/${invoice.id}/edit`);
   };
 
-  const handleDeleteInvoice = (invoiceId: string, invoiceNumber: string) => {
-    setInvoiceToDelete({ id: invoiceId, invoiceNumber });
+  const handleDeleteInvoice = (invoiceId: string, invoiceNumber: string, permanent: boolean) => {
+    setInvoiceToDelete({ id: invoiceId, invoiceNumber, permanent });
     setDeleteDialogOpen(true);
   };
 
@@ -317,11 +318,11 @@ export default function InvoicesPage() {
                             </DropdownMenuItem>
                             <DropdownMenuSeparator />
                             <DropdownMenuItem
-                              onClick={() => handleDeleteInvoice(invoice.id, invoice.invoiceNumber)}
+                              onClick={() => handleDeleteInvoice(invoice.id, invoice.invoiceNumber, invoice.status === 'CANCELLED')}
                               className="text-xs text-rose-600 focus:text-rose-600 focus:bg-rose-50 dark:focus:bg-rose-950/40"
                             >
                               <Trash2 className="mr-2 h-3.5 w-3.5" />
-                              Delete
+                              {invoice.status === 'CANCELLED' ? 'Permanently Delete' : 'Cancel Invoice'}
                             </DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>
@@ -354,6 +355,7 @@ export default function InvoicesPage() {
         <DeleteInvoiceDialog
           invoiceId={invoiceToDelete.id}
           invoiceNumber={invoiceToDelete.invoiceNumber}
+          permanent={invoiceToDelete.permanent}
           onSuccess={() => {
             refreshInvoices();
             setInvoiceToDelete(null);

@@ -6,6 +6,7 @@ export type CrmStatus =
   | 'CONTACTED'
   | 'CONFIRMED'
   | 'NOT_INTERESTED'
+  | 'NOT_ATTENDING'
   | 'FOLLOW_UP'
   | 'DROPPED'
   | 'INVALID'
@@ -53,6 +54,10 @@ const statusConfig: Record<
   FOLLOW_UP: {
     label: 'Follow Up',
     className: 'bg-amber-50 text-amber-700 border-amber-200/80 dark:bg-amber-950/50 dark:text-amber-400 dark:border-amber-900/60',
+  },
+  NOT_ATTENDING: {
+    label: 'Not Attending',
+    className: 'bg-neutral-100 text-neutral-600 border-neutral-200/80 dark:bg-neutral-800/60 dark:text-neutral-400 dark:border-neutral-700/60',
   },
   DROPPED: {
     label: 'Dropped',

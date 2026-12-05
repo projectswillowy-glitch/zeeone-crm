@@ -22,6 +22,8 @@ export function DatePickerWithRange({
   onChange,
   className,
 }: DatePickerWithRangeProps) {
+  const [open, setOpen] = React.useState(false)
+  const [rangeStart, setRangeStart] = React.useState<Date | undefined>()
   const [date, setDate] = React.useState<DateRange | undefined>({
     from: value?.from ? new Date(value.from) : undefined,
     to: value?.to ? new Date(value.to) : undefined,
@@ -40,9 +42,10 @@ export function DatePickerWithRange({
 
   return (
     <div className={cn('grid gap-2', className)}>
-      <Popover>
+      <Popover open={open} onOpenChange={nextOpen => { setOpen(nextOpen); setRangeStart(undefined) }}>
         <PopoverTrigger asChild>
           <Button
+            type="button"
             id="date"
             variant={'outline'}
             className={cn(
@@ -71,7 +74,18 @@ export function DatePickerWithRange({
             mode="range"
             defaultMonth={date?.from}
             selected={date}
-            onSelect={setDate}
+            onSelect={(_selected, clickedDate) => {
+              if (!rangeStart) {
+                setRangeStart(clickedDate)
+                setDate({ from: clickedDate, to: undefined })
+                return
+              }
+              setDate(clickedDate < rangeStart
+                ? { from: clickedDate, to: rangeStart }
+                : { from: rangeStart, to: clickedDate })
+              setRangeStart(undefined)
+              setOpen(false)
+            }}
             numberOfMonths={2}
           />
         </PopoverContent>

@@ -17,13 +17,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from '@/components/ui/popover';
-import { Calendar } from '@/components/ui/calendar';
-import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
+import { FollowUpDateTimePicker } from '@/components/follow-up/date-time-picker';
 import {
   Form,
   FormControl,
@@ -62,7 +56,7 @@ import { fetchEnquiry as fetchEnquiryRequest } from '@/lib/api/enquiry-api';
 import { createFollowUp } from '@/server/actions/follow-up';
 import { createCallLog } from '@/server/actions/call-log';
 import { getEnquiryActivities } from '@/server/actions/enquiry-activity-actions';
-import { ENQUIRY_STATUS_OPTIONS } from '@/constants/enquiry';
+import { ENQUIRY_STATUS_OPTIONS, FEASIBILITY_STATUS_OPTIONS } from '@/constants/enquiry';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -76,6 +70,7 @@ import { cn } from '@/lib/utils';
 import { useAction } from 'next-safe-action/hooks';
 import { authClient } from '@/lib/auth-client';
 import { StatusBadge } from '@/components/ui/status-badge';
+import { SiteSurveyNotice } from '@/components/enquiry/site-survey-notice';
 import { IconBrandWhatsapp } from '@tabler/icons-react';
 
 const EnquiryFormDialog = dynamic(
@@ -88,6 +83,11 @@ const AssignEnquiryDialog = dynamic(
 );
 const StatusUpdateDialog = dynamic(
   () => import('@/components/enquiry/status-update-dialog').then((mod) => mod.StatusUpdateDialog),
+  { ssr: false }
+);
+
+const FeasibilityStatusDialog = dynamic(
+  () => import('@/components/enquiry/feasibility-status-dialog').then((mod) => mod.FeasibilityStatusDialog),
   { ssr: false }
 );
 
@@ -412,6 +412,7 @@ export default function EnquiryDetailPage() {
       <div className="flex flex-1 flex-col gap-2.5 px-5 py-1.5 sm:gap-4 sm:p-4 md:p-6 max-w-[1150px] w-full mx-auto">
 
         {/* ── Stat Pills ──────────────────────────────────────────────── */}
+        <SiteSurveyNotice enquiry={enquiry} />
         <div className="grid grid-cols-4 gap-2">
           {[
             { label: 'Days', value: calculateDaysInPipeline(enquiry.createdAt), icon: Clock, color: 'text-blue-600 dark:text-blue-400', bg: 'bg-blue-50 dark:bg-blue-950/50' },
@@ -486,7 +487,14 @@ export default function EnquiryDetailPage() {
             </div>
 
             {/* Row 2: secondary actions */}
-            <div className="grid grid-cols-3 gap-2 mt-2 sm:grid-cols-3">
+            <div className="grid grid-cols-2 gap-2 mt-2 sm:grid-cols-4">
+              <FeasibilityStatusDialog
+                enquiryId={enquiry.id}
+                candidateName={enquiry.candidateName}
+                currentStatus={enquiry.feasibilityStatus}
+                currentRemarks={enquiry.feasibilityRemarks}
+                onSuccess={handleStatusUpdateSuccess}
+              />
               <EnquiryFormDialog mode="edit" enquiry={enquiry} onSuccess={fetchEnquiry} />
 
               {canAssign && (
@@ -510,6 +518,14 @@ export default function EnquiryDetailPage() {
                 <FileText className="size-3.5" />
                 Proposal
               </Button>
+            </div>
+            <div className="mt-3 border-t border-border/60 pt-3 text-xs">
+              <p className="font-medium">
+                Feasibility Status: {FEASIBILITY_STATUS_OPTIONS.find((option) => option.value === enquiry.feasibilityStatus)?.label || 'Not set'}
+              </p>
+              {enquiry.feasibilityRemarks && (
+                <p className="mt-1 whitespace-pre-wrap break-words text-muted-foreground">Remarks: {enquiry.feasibilityRemarks}</p>
+              )}
             </div>
           </CardContent>
         </Card>
@@ -907,83 +923,9 @@ export default function EnquiryDetailPage() {
                 render={({ field }) => (
                   <FormItem className="flex flex-col">
                     <FormLabel className="text-xs">Date & Time</FormLabel>
-                    <Popover>
-                      <PopoverTrigger asChild>
-                        <FormControl>
-                          <Button
-                            variant="outline"
-                            className={cn('w-full pl-3 text-left font-normal text-sm', !field.value && 'text-muted-foreground')}
-                          >
-                            {field.value ? format(field.value, 'MM/dd/yyyy hh:mm aa') : <span>MM/DD/YYYY hh:mm aa</span>}
-                            <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
-                          </Button>
-                        </FormControl>
-                      </PopoverTrigger>
-                      <PopoverContent className="w-auto p-0">
-                        <div className="sm:flex">
-                          <Calendar
-                            mode="single"
-                            selected={field.value}
-                            onSelect={(date) => {
-                              if (date) {
-                                if (!field.value) {
-                                  const now = new Date();
-                                  date.setHours(now.getHours());
-                                  date.setMinutes(Math.ceil(now.getMinutes() / 5) * 5);
-                                } else {
-                                  date.setHours(field.value.getHours());
-                                  date.setMinutes(field.value.getMinutes());
-                                }
-                                field.onChange(date);
-                              }
-                            }}
-                            initialFocus
-                          />
-                          <div className="flex flex-col sm:flex-row sm:h-[300px] divide-y sm:divide-y-0 sm:divide-x">
-                            <ScrollArea className="w-64 sm:w-auto">
-                              <div className="flex sm:flex-col p-2">
-                                {Array.from({ length: 12 }, (_, i) => i + 1).reverse().map((hour) => (
-                                  <Button key={hour} size="icon" variant={field.value && field.value.getHours() % 12 === hour % 12 ? 'default' : 'ghost'} className="sm:w-full shrink-0 aspect-square"
-                                    onClick={() => {
-                                      const d = new Date(field.value || new Date());
-                                      d.setHours(d.getHours() >= 12 ? hour + 12 : hour);
-                                      field.onChange(d);
-                                    }}>{hour}</Button>
-                                ))}
-                              </div>
-                              <ScrollBar orientation="horizontal" className="sm:hidden" />
-                            </ScrollArea>
-                            <ScrollArea className="w-64 sm:w-auto">
-                              <div className="flex sm:flex-col p-2">
-                                {Array.from({ length: 12 }, (_, i) => i * 5).map((minute) => (
-                                  <Button key={minute} size="icon" variant={field.value && field.value.getMinutes() === minute ? 'default' : 'ghost'} className="sm:w-full shrink-0 aspect-square"
-                                    onClick={() => {
-                                      const d = new Date(field.value || new Date());
-                                      d.setMinutes(minute);
-                                      field.onChange(d);
-                                    }}>{minute.toString().padStart(2, '0')}</Button>
-                                ))}
-                              </div>
-                              <ScrollBar orientation="horizontal" className="sm:hidden" />
-                            </ScrollArea>
-                            <ScrollArea>
-                              <div className="flex sm:flex-col p-2">
-                                {['AM', 'PM'].map((ampm) => (
-                                  <Button key={ampm} size="icon" variant={field.value && ((ampm === 'AM' && field.value.getHours() < 12) || (ampm === 'PM' && field.value.getHours() >= 12)) ? 'default' : 'ghost'} className="sm:w-full shrink-0 aspect-square"
-                                    onClick={() => {
-                                      const d = new Date(field.value || new Date());
-                                      const h = d.getHours();
-                                      if (ampm === 'AM' && h >= 12) d.setHours(h - 12);
-                                      else if (ampm === 'PM' && h < 12) d.setHours(h + 12);
-                                      field.onChange(d);
-                                    }}>{ampm}</Button>
-                                ))}
-                              </div>
-                            </ScrollArea>
-                          </div>
-                        </div>
-                      </PopoverContent>
-                    </Popover>
+                    <FormControl>
+                      <FollowUpDateTimePicker value={field.value} onChange={field.onChange} onBlur={field.onBlur} ref={field.ref} />
+                    </FormControl>
                     <FormMessage />
                   </FormItem>
                 )}

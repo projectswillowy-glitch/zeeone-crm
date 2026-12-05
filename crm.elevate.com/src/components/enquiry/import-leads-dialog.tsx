@@ -23,7 +23,10 @@ import { Label } from '@/components/ui/label';
 import { FileInput } from '@/components/ui/file-input';
 import { toast } from 'sonner';
 import { FileDown, Upload } from 'lucide-react';
-import { bulkImportEnquiries } from '@/server/actions/enquiry';
+import {
+  createImportJob, advanceImportJob, startImportJob, uploadImportBatch,
+  type ImportJobProgress, type ImportLeadRow,
+} from '@/server/actions/enquiry-import';
 import { getAllBranches } from '@/server/actions/data-management';
 import { Branch } from '@/types/data-management';
 
@@ -33,11 +36,62 @@ interface ImportLeadsDialogProps {
   trigger?: React.ReactNode;
 }
 
+const MAX_BATCH_ROWS = 500;
+// Leave headroom for the request envelope and API body limits.
+const MAX_BATCH_BYTES = 512 * 1024;
+
+function prepareBatches(worksheet: XLSX.WorkSheet) {
+  const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(worksheet);
+  if (!rows.length) throw new Error('No data found in the file');
+
+  const batches: ImportLeadRow[][] = [];
+  const encoder = new TextEncoder();
+  let batch: ImportLeadRow[] = [];
+  let batchBytes = 0;
+
+  for (const [index, raw] of rows.entries()) {
+    const candidateName = String(raw.candidateName || raw['Candidate Name'] || raw.Name || '').trim();
+    const phone = String(raw.phone || raw.Phone || raw.Mobile || '').trim();
+    if (!candidateName || !phone) {
+      const sheetRow = (raw.__rowNum__ as number | undefined) ?? index + 1;
+      throw new Error(`Candidate Name and Phone are required on spreadsheet row ${sheetRow + 1}.`);
+    }
+
+    const row = {
+      candidateName,
+      phone,
+      email: String(raw.email || raw.Email || ''),
+      address: String(raw.address || raw.Address || ''),
+      notes: String(raw.notes || raw.Notes || ''),
+    };
+    const rowBytes = encoder.encode(JSON.stringify(row)).length + 1;
+    if (rowBytes > MAX_BATCH_BYTES) throw new Error(`Data row ${index + 1} is too large to import.`);
+
+    if (batch.length === MAX_BATCH_ROWS || batchBytes + rowBytes > MAX_BATCH_BYTES) {
+      batches.push(batch);
+      batch = [];
+      batchBytes = 0;
+    }
+    batch.push(row);
+    batchBytes += rowBytes;
+  }
+
+  if (batch.length) batches.push(batch);
+  return { batches, totalRows: rows.length };
+}
+
 export function ImportLeadsDialog({ onSuccess, branches: passedBranches, trigger }: ImportLeadsDialogProps) {
   const [open, setOpen] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [branchId, setBranchId] = useState<string>('');
-  const [isImporting, setIsImporting] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [job, setJob] = useState<ImportJobProgress | null>(null);
+  const [uploadMessage, setUploadMessage] = useState('');
+  const [connectionMessage, setConnectionMessage] = useState('');
+  const [readyToStart, setReadyToStart] = useState(false);
+  const isSaving = job?.status === 'QUEUED' || job?.status === 'SAVING';
+  const isImporting = isSubmitting || isSaving;
+  const jobId = job?.id;
   const [localBranches, setLocalBranches] = useState<Branch[]>([]);
 
   const branches = passedBranches && passedBranches.length > 0 ? passedBranches : localBranches;
@@ -67,54 +121,101 @@ export function ImportLeadsDialog({ onSuccess, branches: passedBranches, trigger
     XLSX.writeFile(wb, 'lead_import_template.xlsx');
   };
 
-  const handleImport = async () => {
-    if (!file) {
-      toast.error('Please select a file');
-      return;
-    }
+  useEffect(() => {
+    if (!jobId || !isSaving) return;
 
-    if (!branchId) {
-      toast.error('Please select a branch');
-      return;
-    }
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout>;
+    async function checkProgress(id: string) {
+      try {
+        const progress = await advanceImportJob(id);
+        if (cancelled) return;
+        setJob(progress);
+        setConnectionMessage('');
 
-    setIsImporting(true);
-    try {
-      const reader = new FileReader();
-      reader.onload = async (e) => {
-        const data = new Uint8Array(e.target?.result as ArrayBuffer);
-        const workbook = XLSX.read(data, { type: 'array' });
-        const sheetName = workbook.SheetNames[0];
-        const worksheet = workbook.Sheets[sheetName];
-        const rawJson = XLSX.utils.sheet_to_json(worksheet);
-
-        // Next.js 15 requires plain objects. We sanitize to remove any hidden methods/prototypes.
-        const plainJson = JSON.parse(JSON.stringify(rawJson));
-
-        const result = await bulkImportEnquiries(plainJson, {
-          branchId,
-        });
-
-        if (result.success) {
-          toast.success(result.message);
-          setOpen(false);
-          setFile(null);
+        if (progress.status === 'COMPLETED') {
+          toast.success(`${progress.savedRows} enquiries imported successfully`);
           onSuccess?.();
-        } else {
-          toast.error(result.message);
+          return;
         }
-        setIsImporting(false);
-      };
-      reader.readAsArrayBuffer(file);
+        if (progress.status === 'FAILED') {
+          if (progress.savedRows > 0) onSuccess?.();
+          return;
+        }
+      } catch {
+        if (cancelled) return;
+        setConnectionMessage('Could not check progress. Reconnecting…');
+      }
+      timer = setTimeout(() => void checkProgress(id), 1500);
+    }
+
+    timer = setTimeout(() => void checkProgress(jobId), 1500);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [jobId, isSaving, onSuccess]);
+
+  const handleImport = async () => {
+    if (!file || !branchId) {
+      toast.error('Select a file and branch');
+      return;
+    }
+
+    setIsSubmitting(true);
+    setJob(null);
+    setReadyToStart(false);
+    setConnectionMessage('');
+    setUploadMessage('Reading spreadsheet…');
+    let uploadFinished = false;
+
+    try {
+      const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+      const worksheet = workbook.Sheets[workbook.SheetNames[0]];
+      if (!worksheet) throw new Error('No worksheet found in the file');
+
+      const { batches, totalRows } = prepareBatches(worksheet);
+      const created = await createImportJob(branchId, totalRows, batches.length);
+      setJob(created);
+
+      for (const [index, rows] of batches.entries()) {
+        setUploadMessage(`Uploading batch ${index + 1} of ${batches.length}…`);
+        await uploadImportBatch(created.id, index + 1, rows);
+      }
+
+      uploadFinished = true;
+      setReadyToStart(true);
+      setJob(await startImportJob(created.id));
     } catch (error) {
-      console.error('Import Error:', error);
-      toast.error('An error occurred during import');
-      setIsImporting(false);
+      if (!uploadFinished) setJob(null);
+      toast.error(error instanceof Error ? error.message : 'An error occurred during import');
+      setConnectionMessage(uploadFinished ? 'Could not confirm the import started. Continue the same job below.' : '');
+    } finally {
+      setUploadMessage('');
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleContinue = async () => {
+    if (!jobId) return;
+    setIsSubmitting(true);
+    try {
+      const progress = await startImportJob(jobId);
+      setJob(progress);
+      setConnectionMessage('');
+      if (progress.status === 'COMPLETED') onSuccess?.();
+    } catch {
+      setConnectionMessage('Could not confirm the import started. Try continuing this job again.');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={(nextOpen) => {
+      if (!nextOpen && isSubmitting) return;
+      setOpen(nextOpen);
+    }}>
       <DialogTrigger asChild>
         {trigger ?? (
           <Button variant="outline">
@@ -134,7 +235,7 @@ export function ImportLeadsDialog({ onSuccess, branches: passedBranches, trigger
         <div className="grid gap-4 py-4">
           <div className="grid gap-2">
             <Label>Branch</Label>
-            <Select value={branchId} onValueChange={setBranchId}>
+            <Select value={branchId} onValueChange={setBranchId} disabled={isImporting}>
               <SelectTrigger>
                 <SelectValue placeholder="Select branch" />
               </SelectTrigger>
@@ -152,8 +253,12 @@ export function ImportLeadsDialog({ onSuccess, branches: passedBranches, trigger
             <Label>Excel File</Label>
             <FileInput
               value={file}
-              onChange={setFile}
+              onChange={(nextFile) => {
+                setFile(nextFile);
+                if (job?.status === 'COMPLETED') setJob(null);
+              }}
               accept=".xlsx, .xls, .csv"
+              disabled={isImporting}
             />
           </div>
 
@@ -168,13 +273,36 @@ export function ImportLeadsDialog({ onSuccess, branches: passedBranches, trigger
           </Button>
         </div>
 
+        <div role="status" aria-live="polite" className="space-y-1 text-sm">
+          {uploadMessage && <p>{uploadMessage}</p>}
+          {job && (
+            <>
+              <p>
+                {job.savedRows.toLocaleString()} / {job.totalRows.toLocaleString()} saved
+                {' '}({Math.floor(job.savedRows / job.totalRows * 100)}%)
+              </p>
+              {job.status === 'QUEUED' && <p>Queued for saving…</p>}
+              {job.status === 'SAVING' && <p>Saving enquiries…</p>}
+              {job.status === 'COMPLETED' && <p>Import completed.</p>}
+              {job.status === 'FAILED' && <p>Import failed. {job.error}</p>}
+            </>
+          )}
+          {connectionMessage && <p>{connectionMessage}</p>}
+        </div>
+
         <DialogFooter>
-          <Button variant="outline" onClick={() => setOpen(false)}>
-            Cancel
+          <Button variant="outline" disabled={isSubmitting} onClick={() => setOpen(false)}>
+            Close
           </Button>
-          <Button onClick={handleImport} disabled={isImporting || !file}>
-            {isImporting ? 'Importing...' : 'Start Import'}
-          </Button>
+          {job?.status === 'FAILED' || (job?.status === 'UPLOADING' && readyToStart) ? (
+            <Button onClick={handleContinue} disabled={isSubmitting}>
+              {job.status === 'FAILED' ? 'Retry failed batch' : 'Continue import'}
+            </Button>
+          ) : (
+            <Button onClick={handleImport} disabled={isImporting || !file || !branchId || job?.status === 'COMPLETED'}>
+              {isImporting ? 'Importing…' : 'Start Import'}
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

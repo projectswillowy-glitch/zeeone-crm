@@ -31,6 +31,7 @@ export const DateOfBirthPicker: FC<DateOfBirthPickerProps> = ({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
+          type="button"
           variant="outline"
           id={id}
           className={cn(

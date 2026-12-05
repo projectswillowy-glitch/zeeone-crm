@@ -7,7 +7,16 @@ export type CreateAdmissionResponse = { success: boolean; data: { enquiry: { id:
 
 export type UpdateAdmissionResponse = { success: boolean; data: { enquiry: { id: string; email: string | null; candidateName: string; phone: string; } | null; course: { name: string; id: string; }; createdBy: { name: string; id: string; email: string; }; } & { id: string; email: string | null; createdAt: Date; updatedAt: Date; candidateName: string; mobileNumber: string; status: ApiModels.AdmissionStatus; gender: ApiModels.AdmissionGender | null; dateOfBirth: Date | null; address: string; leadSource: string | null; lastQualification: string | null; yearOfPassing: number | null; percentageCGPA: string | null; instituteName: string | null; additionalNotes: string | null; courseId: string; agentName: string | null; agentCommission: number | null; enquiryId: string | null; admissionNumber: string; balance: number; nextDueDate: Date | null; createdByUserId: string; handledByUserId: string | null; }; message: string; };
 
-export type GetAdmissionsResponse = { success: boolean; data: { admissions: ({ course: { name: string; id: string; }; createdBy: { name: string; id: string; email: string; }; } & { id: string; email: string | null; createdAt: Date; updatedAt: Date; candidateName: string; mobileNumber: string; status: ApiModels.AdmissionStatus; gender: ApiModels.AdmissionGender | null; dateOfBirth: Date | null; address: string; leadSource: string | null; lastQualification: string | null; yearOfPassing: number | null; percentageCGPA: string | null; instituteName: string | null; additionalNotes: string | null; courseId: string; agentName: string | null; agentCommission: number | null; enquiryId: string | null; admissionNumber: string; balance: number; nextDueDate: Date | null; createdByUserId: string; handledByUserId: string | null; })[]; totalCount: number; currentPage: number; totalPages: number; pagination: { page: number; limit: number; total: number; totalPages: number; }; }; };
+export type GetAdmissionsResponse = {
+  success: boolean;
+  data: {
+    admissions: import('@/types/admission').AdmissionListItem[];
+    totalCount: number;
+    currentPage: number;
+    totalPages: number;
+    pagination: { page: number; limit: number; total: number; totalPages: number };
+  };
+};
 
 export type GetAdmissionByIdResponse = { success: boolean; data: { enquiry: { id: string; email: string | null; candidateName: string; phone: string; source: string | null; } | null; course: { name: string; id: string; duration: string | null; description: string | null; }; createdBy: { name: string; id: string; email: string; }; } & { id: string; email: string | null; createdAt: Date; updatedAt: Date; candidateName: string; mobileNumber: string; status: ApiModels.AdmissionStatus; gender: ApiModels.AdmissionGender | null; dateOfBirth: Date | null; address: string; leadSource: string | null; lastQualification: string | null; yearOfPassing: number | null; percentageCGPA: string | null; instituteName: string | null; additionalNotes: string | null; courseId: string; agentName: string | null; agentCommission: number | null; enquiryId: string | null; admissionNumber: string; balance: number; nextDueDate: Date | null; createdByUserId: string; handledByUserId: string | null; }; };
 

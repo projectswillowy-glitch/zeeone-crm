@@ -16,6 +16,7 @@ export interface NotificationItemProps {
         type: NotificationType;
         link?: string | null;
         isRead: boolean;
+        resolvedAt?: string | Date | null;
         createdAt: Date;
     };
     onMarkAsRead: (id: string) => void;
@@ -42,7 +43,7 @@ export function NotificationItem({
             <div className="flex-1 space-y-1">
                 <div className="flex items-start justify-between gap-2">
                     <p className={cn("text-sm font-medium leading-none", !notification.isRead && "font-bold text-primary")}>
-                        {notification.title}
+                        {notification.resolvedAt ? 'Site survey alert resolved' : notification.title}
                     </p>
                     <span className="text-xs text-muted-foreground whitespace-nowrap">
                         {formatDistanceToNow(new Date(notification.createdAt), {
@@ -51,7 +52,7 @@ export function NotificationItem({
                     </span>
                 </div>
                 <p className="text-sm text-muted-foreground line-clamp-2">
-                    {notification.message}
+                    {notification.resolvedAt ? 'This survey alert no longer requires action.' : notification.message}
                 </p>
                 <div className="item-center flex gap-2 pt-2">
                     {!notification.isRead && (

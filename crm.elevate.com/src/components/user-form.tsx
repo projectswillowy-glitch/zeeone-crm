@@ -93,9 +93,8 @@ export function UserForm({ roles, branches, onSuccess, initialData }: UserFormPr
         }
       }
     },
-    onError: (error) => {
-      console.error('Action error:', error);
-      setFormError('An unexpected error occurred creating user');
+    onError: ({ error }) => {
+      setFormError(error.serverError || 'Unable to create user. Please check the details and try again.');
     },
   });
 

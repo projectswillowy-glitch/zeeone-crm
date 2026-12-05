@@ -8,6 +8,31 @@ import type { WorkflowUser } from './workflow-user.js';
 
 const admin = { id: 'admin-1', role: 'admin', name: 'Admin', email: 'admin@example.com', branch: 'branch-1', userRole: null } as WorkflowUser;
 
+for (const isActive of [true, false]) {
+  test(`existing email is rejected when the account isActive=${isActive}`, async () => {
+    let transactionStarted = false;
+    const prisma = {
+      user: {
+        findUnique: async ({ where }: { where: { email: string } }) => {
+          assert.equal(where.email, 'employee@example.com');
+          return { id: 'old-user', email: where.email, isActive };
+        },
+      },
+      $transaction: async () => { transactionStarted = true; },
+    } as unknown as PrismaClient;
+
+    await assert.rejects(createAuthService(prisma, admin).createUserAction({
+      name: 'New Employee', email: 'EMPLOYEE@example.com',
+      password: 'Password123!', confirmPassword: 'Password123!',
+      role: 'telecaller', branch: 'branch-1',
+    }), {
+      message: 'This email belongs to an existing or former employee. Please use a new email address.',
+      statusCode: 409,
+    });
+    assert.equal(transactionStarted, false);
+  });
+}
+
 test('user creation keeps credentials in the backend transaction and supports Fastify login', async () => {
   let created: any;
   let account: any;
@@ -72,4 +97,12 @@ test('changing a password updates both credential stores in one transaction', as
   assert.equal(updates[0].data.password, updates[1].data.password);
   assert.equal(updates[1].where.userId, admin.id);
   assert.equal(await bcrypt.compare('NewPassword!', updates[0].data.password), true);
+});
+
+
+test('user management filters inactive and banned accounts in the database query', async () => {
+  let query: any;
+  const prisma = { user: { findMany: async (input: any) => { query = input; return []; } } } as unknown as PrismaClient;
+  await createAuthService(prisma, admin).getAllUsers();
+  assert.deepEqual(query.where, { isActive: true, OR: [{ banned: false }, { banned: null }] });
 });

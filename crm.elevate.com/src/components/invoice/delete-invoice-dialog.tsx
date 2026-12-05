@@ -11,10 +11,11 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { deleteInvoiceRecord } from '@/lib/api/invoice-api';
+import { deleteInvoiceRecord, permanentlyDeleteInvoiceRecord } from '@/lib/api/invoice-api';
 import { toast } from 'sonner';
 
 interface DeleteInvoiceDialogProps {
+  permanent?: boolean;
   invoiceId: string;
   invoiceNumber: string;
   onSuccess?: () => void;
@@ -23,6 +24,7 @@ interface DeleteInvoiceDialogProps {
 }
 
 export function DeleteInvoiceDialog({
+  permanent = false,
   invoiceId,
   invoiceNumber,
   onSuccess,
@@ -35,36 +37,38 @@ export function DeleteInvoiceDialog({
     setIsDeleting(true);
 
     try {
-      await deleteInvoiceRecord(invoiceId);
-      toast.success('Invoice deleted successfully');
+      await (permanent ? permanentlyDeleteInvoiceRecord(invoiceId) : deleteInvoiceRecord(invoiceId));
+      toast.success(permanent ? 'Invoice permanently deleted' : 'Invoice cancelled successfully');
       onSuccess?.();
       onOpenChange?.(false);
     } catch (error) {
-      console.error('Error deleting invoice:', error);
-      toast.error('Failed to delete invoice');
+      console.error('Error removing invoice:', error);
+      toast.error(error instanceof Error ? error.message : 'Failed to remove invoice');
     } finally {
       setIsDeleting(false);
     }
   };
 
   return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
+    <AlertDialog open={open} onOpenChange={(nextOpen) => { if (!isDeleting) onOpenChange?.(nextOpen); }}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Delete Invoice</AlertDialogTitle>
+          <AlertDialogTitle>{permanent ? 'Permanently Delete Invoice' : 'Cancel Invoice'}</AlertDialogTitle>
           <AlertDialogDescription>
-            Are you sure you want to delete invoice <strong>{invoiceNumber}</strong>? This action
-            cannot be undone and will permanently remove the invoice and all associated data.
+            {permanent ? <>Permanently delete cancelled invoice <strong>{invoiceNumber}</strong>?
+              All invoice items, payment records, and activity history will be deleted. This cannot be undone.</>
+              : <>Are you sure you want to cancel invoice <strong>{invoiceNumber}</strong>? Payment history will be retained.
+                Public sharing and payment reminders will be disabled.</>}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
           <AlertDialogAction
-            onClick={handleDelete}
+            onClick={(event) => { event.preventDefault(); void handleDelete(); }}
             disabled={isDeleting}
             className="bg-red-600 hover:bg-red-700 focus:ring-red-600"
           >
-            {isDeleting ? 'Deleting...' : 'Delete Invoice'}
+            {isDeleting ? (permanent ? 'Deleting...' : 'Cancelling...') : (permanent ? 'Permanently Delete' : 'Cancel Invoice')}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

@@ -2,7 +2,7 @@
 
 import { authenticatedFetch } from '@/lib/api/authenticated-fetch';
 
-import type { CreateEnquiryInput, UpdateEnquiryInput, Enquiry, EnquiryFilters } from '@/types/enquiry';
+import type { CreateEnquiryInput, UpdateEnquiryInput, Enquiry, EnquiryFilters, FeasibilityStatus } from '@/types/enquiry';
 
 type EnquiryListItem = Omit<Enquiry, 'createdAt' | 'updatedAt' | 'lastContactDate'> & {
   createdAt: string;
@@ -187,4 +187,20 @@ export async function fetchEnquiries(filters: EnquiryFilters = {}) {
     message: result.message,
     pagination: result.pagination ? { ...result.pagination, pages: result.pagination.totalPages } : undefined,
   };
+}
+
+export async function updateFeasibilityStatus(id: string, status: FeasibilityStatus, remarks?: string) {
+  const token = localStorage.getItem('token');
+  if (!token) throw new Error('Your session has expired. Sign in again to continue.');
+  const apiUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1').replace(/\/$/, '');
+  const response = await authenticatedFetch(`${apiUrl}/enquiries/${encodeURIComponent(id)}/feasibility-status`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ status, remarks }),
+  });
+  const result: EnquiryMutationResponse = await response.json();
+  if (!response.ok || !result.success) {
+    throw new Error(result.error?.message || result.message || 'Failed to update feasibility status');
+  }
+  return result;
 }

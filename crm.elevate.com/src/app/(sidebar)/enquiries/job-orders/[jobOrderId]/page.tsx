@@ -70,6 +70,7 @@ interface JobLead {
 }
 
 interface JobOrder {
+  transferHistory?: { id: string; userName: string; actorName: string; replacementName: string | null; createdAt: string }[];
   id: string;
   name: string;
   description?: string | null;
@@ -433,6 +434,15 @@ export default function JobOrderDetailPage({ params }: { params: Promise<{ jobOr
           </div>
         </CardContent>
       </Card>
+
+      {!!jobOrder.transferHistory?.length && <Card className="border-border/80 shadow-xs">
+        <CardHeader><CardTitle className="text-sm">Assignment history</CardTitle></CardHeader>
+        <CardContent><ul className="space-y-2 text-xs text-muted-foreground">
+          {jobOrder.transferHistory.map(event => <li key={event.id}>
+            Transferred from {event.userName} to {event.replacementName} by {event.actorName} on {format(new Date(event.createdAt), 'MMM dd, yyyy HH:mm')} when the previous user was deactivated.
+          </li>)}
+        </ul></CardContent>
+      </Card>}
 
       {/* ── Leads list ──────────────────────────────────────────────────── */}
       <Card className="border-border/80 shadow-xs overflow-hidden">

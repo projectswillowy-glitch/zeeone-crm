@@ -1,33 +1,20 @@
-import { auth } from '@/lib/auth';
-import { headers } from 'next/headers';
-import { redirect } from 'next/navigation';
 import { Suspense } from 'react';
-import { ExpenseReportContent } from '@/components/reports/financial/expense-report-content';
+import { redirect } from 'next/navigation';
+import { auth } from '@/lib/auth';
 import { FinancialReportSkeleton } from '@/components/reports/financial/financial-report-skeleton';
+import { canViewExpenseAnalysis } from '@/features/expense-reports/permissions';
+import { ExpenseReportScreen } from '@/features/expense-reports/components/report-screen';
+import type { ExpenseQuery } from '@/features/expense-reports/report-utils';
 
-export default async function ExpenseReportPage() {
-  const session = await auth.api.getSession({
-    headers: await headers(),
-  });
+const filterKeys = ['from', 'to', 'search', 'category', 'userId', 'branchId', 'sortBy', 'sortOrder'] as const;
+type SearchParams = Record<string, string | string[] | undefined>;
 
-  if (!session) {
-    redirect('/login');
-  }
-
-  const userRole = session.user.role || 'telecaller';
-  const hasAccess = ['admin', 'executive'].includes(userRole);
-
-  if (!hasAccess) {
-    redirect('/reports');
-  }
-
-  return (
-    <div className="flex flex-1 flex-col">
-      <div className="@container/main flex flex-1 flex-col gap-6 p-6">
-        <Suspense fallback={<FinancialReportSkeleton />}>
-          <ExpenseReportContent />
-        </Suspense>
-      </div>
-    </div>
-  );
+export default async function ExpenseReportPage({ searchParams }: { searchParams: Promise<SearchParams> }): Promise<React.JSX.Element> {
+  const session = await auth.api.getSession();
+  if (!session) redirect('/login');
+  if (!canViewExpenseAnalysis(session.user)) redirect('/reports');
+  const params = await searchParams;
+  const query: ExpenseQuery = {};
+  for (const key of filterKeys) if (typeof params[key] === 'string') query[key] = params[key];
+  return <div className="flex min-w-0 flex-1 flex-col"><div className="@container/main mx-auto flex w-full min-w-0 max-w-[1150px] flex-1 flex-col gap-6 px-5 py-4 sm:p-6"><Suspense key={JSON.stringify(query)} fallback={<FinancialReportSkeleton />}><ExpenseReportScreen query={query} /></Suspense></div></div>;
 }

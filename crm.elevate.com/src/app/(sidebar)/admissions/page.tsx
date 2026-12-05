@@ -47,6 +47,7 @@ import {
 } from "lucide-react";
 import {
   getAdmissions,
+  getAdmissionById,
   getCoursesForAdmission,
   getEnquirySourcesForAdmission,
   deleteAdmission,
@@ -56,7 +57,7 @@ import {
 import { fetchEnquiry } from "@/lib/api/enquiry-api";
 import dynamic from "next/dynamic";
 import { toast } from "sonner";
-import { AdmissionWithRelations, AdmissionStatus } from "@/types/admission";
+import { AdmissionWithRelations, AdmissionStatus, AdmissionListItem } from "@/types/admission";
 import { useDebounce } from "@/hooks/use-debounce";
 import { DataTablePagination } from "@/components/ui/data-table-pagination";
 import { PageContainer, PageHeader } from "@/components/ui/page-header";
@@ -91,28 +92,6 @@ interface SimpleCourse {
   duration?: string | null;
 }
 
-type AdmissionListItem = {
-  id: string;
-  admissionNumber: string;
-  candidateName: string;
-  mobileNumber: string;
-  email: string | null;
-  status: AdmissionStatus;
-  createdAt: Date;
-  course: {
-    id: string;
-    name: string;
-  };
-  createdBy: {
-    id: string;
-    name: string;
-    email: string;
-  };
-  assignedTo?: { id: string; name: string } | null;
-  assignedToUserId?: string | null;
-  [key: string]: any;
-};
-
 export default function AdmissionsPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -123,6 +102,8 @@ export default function AdmissionsPage() {
 
   // Check if current user is admin
   const isAdmin = session?.user?.role === "admin";
+  const canManageSurvey = (admission: AdmissionListItem) => isAdmin ||
+    (session?.user?.role === "telecaller" && admission.assignedToUserId === session.user.id);
   const normalizedRole = (session?.user?.role || "").toLowerCase();
   const isManager = normalizedRole === "manager" || normalizedRole === "branch manager";
   const canReassign = isAdmin || isManager;
@@ -134,7 +115,7 @@ export default function AdmissionsPage() {
   );
   const [courseFilter, setCourseFilter] = useState<string>("ALL");
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const [pageSize, setPageSize] = useState(10);
 
   const [admissions, setAdmissions] = useState<AdmissionListItem[]>([]);
   const [courses, setCourses] = useState<SimpleCourse[]>([]);
@@ -276,18 +257,26 @@ export default function AdmissionsPage() {
     router.push(`/admissions/${admissionId}`);
   };
 
-  const handleEditAdmission = (admission: AdmissionListItem) => {
-    if (!isAdmin) {
-      toast.error("Access denied. Only administrators can edit admissions.");
+  const handleEditAdmission = async (admission: AdmissionListItem) => {
+    if (!canManageSurvey(admission)) {
+      toast.error("You do not have permission to edit this site survey.");
       return;
     }
-    setSelectedAdmission(admission as unknown as AdmissionWithRelations);
-    setEditDialogOpen(true);
+    try {
+      const result = await getAdmissionById({ id: admission.id });
+      if (!result.data?.success) {
+        throw new Error("Could not load survey details.");
+      }
+      setSelectedAdmission(result.data.data as unknown as AdmissionWithRelations);
+      setEditDialogOpen(true);
+    } catch {
+      toast.error("Could not load survey details.");
+    }
   };
 
   const handleDeleteAdmission = (admission: AdmissionListItem) => {
-    if (!isAdmin) {
-      toast.error("Access denied. Only administrators can delete admissions.");
+    if (!canManageSurvey(admission)) {
+      toast.error("You do not have permission to delete this site survey.");
       return;
     }
     setAdmissionToDelete(admission);
@@ -522,7 +511,8 @@ export default function AdmissionsPage() {
                     admission={admission}
                     onView={handleViewAdmission}
                     onEdit={handleEditAdmission}
-                    onDelete={(id, name) => handleDeleteAdmission({ id, candidateName: name } as any)}
+                    onDelete={() => handleDeleteAdmission(admission)}
+                    canManage={canManageSurvey(admission)}
                     onReassign={(adm) => void handleOpenReassign(adm)}
                     formatDate={formatDate}
                   />
@@ -551,25 +541,18 @@ export default function AdmissionsPage() {
                     if (admission.status === "COMPLETED") {
                       stageLabel = "Installed ✓";
                       stageBadgeClass = "bg-emerald-600 text-white font-semibold";
-                    } else if (admission.additionalNotes) {
-                      try {
-                        const parsed = JSON.parse(admission.additionalNotes);
-                        if (parsed?.timelineStep === "INSTALLED") {
-                          stageLabel = "Installed ✓";
-                          stageBadgeClass = "bg-emerald-600 text-white font-semibold";
-                        } else if (parsed?.timelineStep === "INSTALLATION_IN_PROGRESS") {
-                          stageLabel = "Installing";
-                          stageBadgeClass = "bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-300";
-                        } else if (parsed?.timelineStep === "MATERIAL_DISPATCHED") {
-                          stageLabel = "Dispatched";
-                          stageBadgeClass = "bg-blue-500/15 text-blue-700 dark:text-blue-400 border border-blue-300";
-                        } else if (parsed?.timelineStep === "DOCUMENTS_VERIFIED") {
-                          stageLabel = "Docs Verified";
-                          stageBadgeClass = "bg-purple-500/15 text-purple-700 dark:text-purple-400 border border-purple-300";
-                        }
-                      } catch {
-                        // ignore
-                      }
+                    } else if (admission.timelineStep === "INSTALLED") {
+                      stageLabel = "Installed ✓";
+                      stageBadgeClass = "bg-emerald-600 text-white font-semibold";
+                    } else if (admission.timelineStep === "INSTALLATION_IN_PROGRESS") {
+                      stageLabel = "Installing";
+                      stageBadgeClass = "bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-300";
+                    } else if (admission.timelineStep === "MATERIAL_DISPATCHED") {
+                      stageLabel = "Dispatched";
+                      stageBadgeClass = "bg-blue-500/15 text-blue-700 dark:text-blue-400 border border-blue-300";
+                    } else if (admission.timelineStep === "DOCUMENTS_VERIFIED") {
+                      stageLabel = "Docs Verified";
+                      stageBadgeClass = "bg-purple-500/15 text-purple-700 dark:text-purple-400 border border-purple-300";
                     }
 
                     return (
@@ -628,7 +611,7 @@ export default function AdmissionsPage() {
                                 <Eye className="mr-2 h-3.5 w-3.5 text-muted-foreground" />
                                 View Survey
                               </DropdownMenuItem>
-                              {isAdmin && (
+                              {canManageSurvey(admission) && (
                                 <DropdownMenuItem
                                   onClick={() => handleEditAdmission(admission)}
                                   className="text-xs"
@@ -643,7 +626,7 @@ export default function AdmissionsPage() {
                                   Assign / Reassign Staff
                                 </DropdownMenuItem>
                               )}
-                              {isAdmin && (
+                              {canManageSurvey(admission) && (
                                 <>
                                   <DropdownMenuSeparator />
                                   <DropdownMenuItem

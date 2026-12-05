@@ -18,6 +18,20 @@ export interface AdmissionWithRelations extends Admission {
   assignedTo?: Pick<User, 'id' | 'name'> | null;
 }
 
+export interface AdmissionListItem {
+  id: string;
+  admissionNumber: string;
+  candidateName: string;
+  mobileNumber: string;
+  email: string | null;
+  status: AdmissionStatus;
+  createdAt: Date;
+  course: { id: string; name: string };
+  assignedToUserId: string | null;
+  assignedTo: { id: string; name: string } | null;
+  timelineStep: string | null;
+}
+
 // Form data types
 export interface CreateAdmissionInput {
   candidateName: string;

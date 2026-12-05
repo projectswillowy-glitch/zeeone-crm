@@ -1,3 +1,4 @@
+import { hasFeatureAccess } from '@/lib/permissions';
 import { auth } from '@/lib/auth';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
@@ -15,18 +16,17 @@ export default async function TelecallerReportPage() {
   }
 
   // Check role-based access
-  const userRole = session.user.role || 'telecaller';
-  const hasAccess = ['admin', 'executive', 'telecaller'].includes(userRole);
+  const hasAccess = hasFeatureAccess(session.user, 'reports');
 
   if (!hasAccess) {
     redirect('/reports');
   }
 
   return (
-    <div className="flex flex-1 flex-col">
-      <div className="@container/main flex flex-1 flex-col gap-6 p-6">
+    <div className="flex min-w-0 flex-1 flex-col">
+      <div className="@container/main mx-auto flex w-full min-w-0 max-w-[1150px] flex-1 flex-col gap-6 px-5 py-4 sm:p-6">
         <Suspense fallback={<TelecallerReportSkeleton />}>
-          <TelecallerReportContent userId={session.user.id} userRole={userRole} />
+          <TelecallerReportContent />
         </Suspense>
       </div>
     </div>

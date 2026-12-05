@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { format } from 'date-fns';
 import { toast } from 'sonner';
 import { Settings2 } from 'lucide-react';
@@ -11,7 +11,19 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { PaymentInput, PaymentNumberSettings, getPaymentNumberPreview, getPaymentSettings, recordInvoicePayment, saveInvoiceReminders, savePaymentSettings, sendInvoiceReminder } from '@/lib/api/invoice-api';
 import { formatCurrency } from '@/lib/utils';
 
-export function RecordPaymentDialog({ open, onOpenChange, invoiceId, customerName, balanceDue, onSuccess }: { open: boolean; onOpenChange: (open: boolean) => void; invoiceId: string; customerName: string; balanceDue: number; onSuccess: () => void }) {
+export function RecordPaymentDialog({
+  open, onOpenChange, invoiceId, customerName, amountPaid, balanceDue, onSuccess,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  invoiceId: string;
+  customerName: string;
+  amountPaid: number;
+  balanceDue: number;
+  onSuccess: () => void;
+}) {
+  const amountId = useId();
+  const paymentSummaryId = useId();
   const [amount, setAmount] = useState(balanceDue.toFixed(2));
   const [paymentDate, setPaymentDate] = useState(format(new Date(), 'yyyy-MM-dd'));
   const [paymentNumber, setPaymentNumber] = useState('');
@@ -51,7 +63,26 @@ export function RecordPaymentDialog({ open, onOpenChange, invoiceId, customerNam
         <DialogHeader><DialogTitle>Record Payment</DialogTitle><DialogDescription>Record money received for this invoice.</DialogDescription></DialogHeader>
         <form onSubmit={(event) => void submit(event)} className="space-y-4">
           <Field label="Customer"><Input value={customerName} readOnly /></Field>
-          <Field label="Amount Received"><Input type="number" min="0.01" max={balanceDue} step="0.01" required value={amount} onChange={(event) => setAmount(event.target.value)} /></Field>
+          <div className="grid gap-1.5">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <label htmlFor={amountId} className="text-sm font-medium">Amount Received</label>
+              <div id={paymentSummaryId} className="flex flex-wrap gap-x-4 gap-y-1 text-xs tabular-nums">
+                <span className="text-green-700 dark:text-green-400">Already paid {formatCurrency(amountPaid)}</span>
+                <span className="text-red-700 dark:text-red-400">Due amount {formatCurrency(balanceDue)}</span>
+              </div>
+            </div>
+            <Input
+              id={amountId}
+              aria-describedby={paymentSummaryId}
+              type="number"
+              min="0.01"
+              max={balanceDue}
+              step="0.01"
+              required
+              value={amount}
+              onChange={(event) => setAmount(event.target.value)}
+            />
+          </div>
           <Field label="Payment Date"><Input type="date" required value={paymentDate} onChange={(event) => setPaymentDate(event.target.value)} /></Field>
           <Field label="Payment #"><div className="flex gap-2"><Input required={!autoGenerate} value={paymentNumber} readOnly={autoGenerate} onChange={(event) => setPaymentNumber(event.target.value)} /><Button type="button" variant="outline" size="icon" aria-label="Configure payment number preferences" onClick={() => setSettingsOpen(true)}><Settings2 className="size-4" /></Button></div></Field>
           <Field label="Payment Mode"><select value={mode} onChange={(event) => setMode(event.target.value)} className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"><option>UPI</option><option>Bank Transfer</option><option>Cash</option><option>Cheque</option><option>Card</option><option>Other</option></select></Field>

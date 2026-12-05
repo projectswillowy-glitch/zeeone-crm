@@ -1,0 +1,7 @@
+CREATE TYPE "FeasibilityStatus" AS ENUM (
+  'FEASIBILITY_PAID', 'DOCUMENTS_COLLECTED', 'MNRE_REGISTRATION',
+  'LOAN_PROCESSING', 'INSTALLATION', 'RF_PAID', 'COMPLETION_CERTIFICATE'
+);
+ALTER TABLE "enquiry"
+  ADD COLUMN "feasibilityStatus" "FeasibilityStatus",
+  ADD COLUMN "feasibilityRemarks" TEXT;

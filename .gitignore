@@ -32,3 +32,6 @@ Thumbs.db
 **/.playwright-mcp/
 .vscode/
 .idea/
+
+# Runtime customer uploads
+crm.elevate.com/public/uploads/

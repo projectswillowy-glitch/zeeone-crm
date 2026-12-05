@@ -1,32 +1,27 @@
 import { auth } from '@/lib/auth';
-import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { Suspense } from 'react';
-import { BranchReportContent } from '@/components/reports/branch/branch-report-content';
 import { BranchReportSkeleton } from '@/components/reports/branch/branch-report-skeleton';
+import { BranchReportScreen } from '@/features/branch-reports/components/branch-report-screen';
+import { canViewBranchAnalytics } from '@/features/branch-reports/permissions';
+import type { BranchQuery } from '@/features/branch-reports/report-utils';
 
-export default async function BranchReportPage() {
-  const session = await auth.api.getSession({
-    headers: await headers(),
-  });
+type SearchParams = Record<string, string | string[] | undefined>;
 
-  if (!session) {
-    redirect('/login');
+export default async function BranchReportPage({ searchParams }: { searchParams: Promise<SearchParams> }): Promise<React.JSX.Element> {
+  const session = await auth.api.getSession();
+  if (!session) redirect('/login');
+  if (!canViewBranchAnalytics(session.user)) redirect('/reports');
+  const params = await searchParams;
+  const query: BranchQuery = {};
+  for (const key of ['search', 'from', 'to', 'branchId'] as const) {
+    if (typeof params[key] === 'string') query[key] = params[key];
   }
-
-  // Check role-based access
-  const userRole = session.user.role || 'telecaller';
-  const hasAccess = ['admin', 'executive'].includes(userRole);
-
-  if (!hasAccess) {
-    redirect('/reports');
-  }
-
   return (
-    <div className="flex flex-1 flex-col">
-      <div className="@container/main flex flex-1 flex-col gap-6 p-6">
-        <Suspense fallback={<BranchReportSkeleton />}>
-          <BranchReportContent userId={session.user.id} userRole={userRole} />
+    <div className="flex min-w-0 flex-1 flex-col">
+      <div className="@container/main mx-auto flex w-full min-w-0 max-w-[1150px] flex-1 flex-col gap-6 px-5 py-4 sm:p-6">
+        <Suspense key={JSON.stringify(query)} fallback={<BranchReportSkeleton />}>
+          <BranchReportScreen query={query} />
         </Suspense>
       </div>
     </div>

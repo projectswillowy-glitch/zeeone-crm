@@ -63,7 +63,7 @@ async function invoiceApiRequest<T>(path: string, init: RequestInit = {}): Promi
   const response = await authenticatedFetch(`${apiBaseUrl()}${path}`, {
     ...init,
     headers: {
-      'Content-Type': 'application/json',
+      ...(init.body != null ? { 'Content-Type': 'application/json' } : {}),
       Authorization: `Bearer ${token}`,
       ...init.headers,
     },
@@ -77,6 +77,13 @@ async function invoiceApiRequest<T>(path: string, init: RequestInit = {}): Promi
 
 export function fetchInvoiceCustomers() {
   return invoiceApiRequest<InvoiceCustomer[]>('/customers/invoice-options');
+}
+
+export type InvoiceCustomerPage = { customers: InvoiceCustomer[]; page: number; hasMore: boolean };
+
+export function fetchInvoiceCustomersPage(page: number, search: string, signal?: AbortSignal) {
+  const params = new URLSearchParams({ page: String(page), search });
+  return invoiceApiRequest<InvoiceCustomerPage>(`/customers/invoice-options/page?${params}`, { signal });
 }
 
 export function fetchInvoiceCatalog() {
@@ -125,11 +132,15 @@ export function deleteInvoiceRecord(id: string) {
   return invoiceApiRequest<null>('/invoices/' + encodeURIComponent(id), { method: 'DELETE' });
 }
 
-export function addInvoiceItemRecord(invoiceId: string, item: { itemDescription: string; quantity: number; unitPrice: number }) {
+export function permanentlyDeleteInvoiceRecord(id: string) {
+  return invoiceApiRequest<null>('/invoices/' + encodeURIComponent(id) + '/permanent', { method: 'DELETE' });
+}
+
+export function addInvoiceItemRecord(invoiceId: string, item: { itemDescription: string; quantity: number; unitPrice: number; ksebBill?: number | null; afterSubsidy?: number | null; lineTotal?: number | null }) {
   return invoiceApiRequest<Record<string, unknown>>(`/invoices/${encodeURIComponent(invoiceId)}/items`, { method: 'POST', body: JSON.stringify(item) });
 }
 
-export function updateInvoiceItemRecord(itemId: string, item: { itemDescription: string; quantity: number; unitPrice: number }) {
+export function updateInvoiceItemRecord(itemId: string, item: { itemDescription: string; quantity: number; unitPrice: number; ksebBill?: number | null; afterSubsidy?: number | null; lineTotal?: number | null }) {
   return invoiceApiRequest<Record<string, unknown>>(`/invoices/items/${encodeURIComponent(itemId)}`, { method: 'PATCH', body: JSON.stringify(item) });
 }
 

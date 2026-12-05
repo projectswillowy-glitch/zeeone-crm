@@ -5,13 +5,13 @@ A comprehensive CRM platform with frontend and backend services.
 ## Project Structure
 
 - `crm.elevate.com/` - Frontend Next.js application
-- `crm backend/` - Backend API & Prisma services
+- `crm-backend/` - Backend API & Prisma services
 
 ## Getting Started
 
 ### Backend
 ```bash
-cd "crm backend"
+cd crm-backend
 pnpm install
 pnpm dev
 ```
@@ -22,4 +22,3 @@ cd crm.elevate.com
 pnpm install
 pnpm dev
 ```
-"# zeeone-crm" 

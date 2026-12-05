@@ -1,3 +1,4 @@
+import { getSiteSurveyReport } from './site-survey-report.service.js';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { createReportActionsService } from './report-actions.service.js';
@@ -27,6 +28,11 @@ export const ReportActionsRoutes: FastifyPluginAsync = async (app) => {
         requireWorkflowAccess(request.currentUser, 'report-actions', 'getBranchAdmissionStats');
         const body = z.object({ input: z.unknown().optional() }).parse(request.body || {});
         return createReportActionsService(app.prisma, request.currentUser).getBranchAdmissionStats(body.input);
+    });
+    app.post('/getSiteSurveyReport', async (request) => {
+        requireWorkflowAccess(request.currentUser, 'report-actions', 'getSiteSurveyReport');
+        const body = z.object({ input: z.unknown().optional() }).parse(request.body || {});
+        return getSiteSurveyReport(app.prisma, request.currentUser, body.input);
     });
     app.post('/getAdmissionPaymentReport', async (request) => {
         requireWorkflowAccess(request.currentUser, 'report-actions', 'getAdmissionPaymentReport');

@@ -111,9 +111,11 @@ export function createReportsService(prisma: PrismaClient, _currentUser: Workflo
                 CONTACTED: '#8b5cf6',
                 CONFIRMED: '#10b981',
                 NOT_INTERESTED: '#ef4444',
+                NOT_ATTENDING: '#6b7280',
                 FOLLOW_UP: '#f59e0b',
                 DROPPED: '#6b7280',
                 INVALID: '#9ca3af',
+                COMPLETED: '#10b981',
             };
             const statusDistribution: EnquiryStatusDistribution[] = statusCounts.map((item) => {
                 const percentage = totalEnquiries > 0 ? Math.round((item._count.id / totalEnquiries) * 100) : 0;

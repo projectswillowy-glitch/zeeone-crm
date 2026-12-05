@@ -1,3 +1,4 @@
+import { cleanDescription, getInvoiceItemBreakdown } from "./invoice-item-pricing";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { InvoiceWithItems, InvoiceStatus } from "@/types/invoice";
@@ -212,7 +213,7 @@ export function buildZohoInvoicePdf(invoice: InvoiceWithItems): jsPDF {
 
   // --- ITEM TABLE (jspdf-autotable) ---
   const tableHeaders = [
-    ["#", "Item & Description", "Qty", "Unit Price", "Total Amount"],
+    ["#", "Item & Description", "Qty", "System Price", "KSEB Price", "After Subsidy", "Total Amount"],
   ];
 
   const tableBody = (invoice.items && invoice.items.length > 0
@@ -221,17 +222,24 @@ export function buildZohoInvoicePdf(invoice: InvoiceWithItems): jsPDF {
         {
           itemDescription: "Solar EPC Project & Installation Services",
           quantity: 1,
+          ksebBill: null,
+          afterSubsidy: null,
           unitPrice: invoice.subtotal || invoice.totalAmount,
           lineTotal: invoice.subtotal || invoice.totalAmount,
         },
       ]
-  ).map((item, index) => [
-    String(index + 1),
-    pdfSafeText(item.itemDescription || "Service Item"),
-    String(item.quantity ?? 1),
-    formatCurrency(Number(item.unitPrice || 0)),
-    formatCurrency(Number(item.lineTotal ?? (item.quantity * item.unitPrice))),
-  ]);
+  ).map((item, index) => {
+    const { systemPrice, ksebPrice, afterSubsidy, quantity, lineTotal } = getInvoiceItemBreakdown(item);
+    return [
+      String(index + 1),
+      pdfSafeText(cleanDescription(item.itemDescription) || "Service Item"),
+      String(quantity),
+      formatCurrency(systemPrice),
+      ksebPrice == null ? "-" : formatCurrency(Number(ksebPrice)),
+      afterSubsidy == null ? "-" : formatCurrency(afterSubsidy),
+      formatCurrency(lineTotal),
+    ];
+  });
 
   autoTable(doc, {
     startY: y,
@@ -244,22 +252,24 @@ export function buildZohoInvoicePdf(invoice: InvoiceWithItems): jsPDF {
       textColor: [255, 255, 255],
       fontStyle: "bold",
       fontSize: 8.5,
-      cellPadding: 3.5,
+      cellPadding: 2,
     },
     bodyStyles: {
       fontSize: 8.5,
       textColor: darkTextColor,
-      cellPadding: 3.5,
+      cellPadding: 2,
     },
     alternateRowStyles: {
       fillColor: [248, 250, 252],
     },
     columnStyles: {
-      0: { cellWidth: 10, halign: "center" },
+      0: { cellWidth: 8, halign: "center" },
       1: { cellWidth: "auto", halign: "left" },
-      2: { cellWidth: 14, halign: "right" },
-      3: { cellWidth: 36, halign: "right" },
-      4: { cellWidth: 40, halign: "right", fontStyle: "bold" },
+      2: { cellWidth: 10, halign: "right" },
+      3: { cellWidth: 27, halign: "right" },
+      4: { cellWidth: 27, halign: "right" },
+      5: { cellWidth: 27, halign: "right" },
+      6: { cellWidth: 28, halign: "right", fontStyle: "bold" },
     },
     styles: {
       overflow: "linebreak",

@@ -1,9 +1,16 @@
 import { FastifyReply, FastifyRequest } from 'fastify';
 import { successResponse } from '../../utils/response.js';
-import { createCustomerSchema } from './customer.schema.js';
+import { createCustomerSchema, invoiceCustomerPageQuerySchema } from './customer.schema.js';
 import { CustomerService } from './customer.service.js';
 
 export class CustomerController {
+  static async listInvoiceCustomerPage(request: FastifyRequest, reply: FastifyReply) {
+    const query = invoiceCustomerPageQuerySchema.parse(request.query);
+    const service = new CustomerService(request.server.prisma);
+    const result = await service.listInvoiceCustomerPage(query);
+    return reply.send(successResponse(result));
+  }
+
   static async listInvoiceCustomers(request: FastifyRequest, reply: FastifyReply) {
     const service = new CustomerService(request.server.prisma);
     const customers = await service.listInvoiceCustomers();

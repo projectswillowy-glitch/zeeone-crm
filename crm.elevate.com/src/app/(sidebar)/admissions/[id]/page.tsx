@@ -100,6 +100,8 @@ export default async function AdmissionDetailPage({
     landTax: { label: "Land Tax Receipt" },
     buildingTax: { label: "Building Tax Receipt" },
     vendorAgreement: { label: "Vendor Agreement" },
+    geoTag: { label: "Geo Tag" },
+    feasibilityPaidReceipt: { label: "Feasibility Paid Receipt" },
     flatNoc: { label: "Flat Association NOC", isFlatOnly: true },
     roofRights: { label: "Terrace / Roof Rights", isFlatOnly: true },
   };

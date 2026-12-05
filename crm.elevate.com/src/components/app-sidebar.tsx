@@ -136,6 +136,10 @@ function NavigationItem({ item, pathname, counts }: {
   pathname: string;
   counts?: SidebarCounts;
 }) {
+  const { isMobile, setOpenMobile } = useSidebar();
+  const closeMobileSidebar = () => {
+    if (isMobile) setOpenMobile(false);
+  };
   const isActive = isRouteActive(pathname, item.url);
   const ItemIcon = item.icon;
   const badgeCount = item.count ? counts?.[item.count] : undefined;
@@ -168,7 +172,7 @@ function NavigationItem({ item, pathname, counts }: {
                     isActive={isRouteActive(pathname, child.url)}
                     className="text-xs font-medium text-sidebar-foreground/80 data-[active=true]:font-semibold data-[active=true]:text-primary"
                   >
-                    <Link href={child.url} aria-current={isRouteActive(pathname, child.url) ? 'page' : undefined}>
+                    <Link href={child.url} onClick={closeMobileSidebar} aria-current={isRouteActive(pathname, child.url) ? 'page' : undefined}>
                       <span>{child.title}</span>
                       <CountBadge count={child.count ? counts?.[child.count] : undefined} />
                     </Link>
@@ -185,7 +189,7 @@ function NavigationItem({ item, pathname, counts }: {
   return (
     <SidebarMenuItem>
       <SidebarMenuButton asChild tooltip={item.title} isActive={isActive} className={buttonClassName}>
-        <Link href={item.url} aria-current={isActive ? 'page' : undefined}>
+        <Link href={item.url} onClick={closeMobileSidebar} aria-current={isActive ? 'page' : undefined}>
           <ItemIcon className={iconClassName} />
           <span className="truncate group-data-[collapsible=icon]:hidden">{item.title}</span>
           <CountBadge count={badgeCount} />
@@ -327,7 +331,10 @@ function UserMenu({ user }: { user: UserProfile }) {
 
 export function AppSidebar({ user, counts, className, ...props }: AppSidebarProps) {
   const pathname = usePathname();
-  const { setOpen } = useSidebar();
+  const { setOpen, isMobile, setOpenMobile } = useSidebar();
+  const closeMobileSidebar = () => {
+    if (isMobile) setOpenMobile(false);
+  };
   const position = getPositionDefinition(user?.role);
 
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -369,7 +376,7 @@ export function AppSidebar({ user, counts, className, ...props }: AppSidebarProp
         >
           <X className="size-4" />
         </button>
-        <Link href="/dashboard" className="flex flex-col gap-4 group-data-[collapsible=icon]:items-center">
+        <Link href="/dashboard" onClick={closeMobileSidebar} className="flex flex-col gap-4 group-data-[collapsible=icon]:items-center">
           <div className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-black shadow-sm">
             <Image src="/branding/zee-one-logo.png" alt="Zee One logo" width={32} height={32} />
           </div>

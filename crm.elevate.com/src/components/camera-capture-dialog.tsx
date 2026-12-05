@@ -18,16 +18,13 @@ import {
   AlertCircle,
   Loader2,
 } from "lucide-react";
-import { uploadDocumentFile } from "@/server/actions/upload-actions";
-import { compressImageFile } from "@/lib/image-compress";
-import { toast } from "sonner";
 
 interface CameraCaptureDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
   docKey: string;
-  onCaptureSuccess: (url: string) => void;
+  onCaptureSuccess: (file: File) => void;
 }
 
 export function CameraCaptureDialog({
@@ -46,7 +43,6 @@ export function CameraCaptureDialog({
   const [capturedBlob, setCapturedBlob] = useState<Blob | null>(null);
   const [isInitializing, setIsInitializing] = useState(true);
   const [cameraError, setCameraError] = useState<string | null>(null);
-  const [isUploading, setIsUploading] = useState(false);
 
   // Stop video stream helper
   const stopStream = () => {
@@ -180,40 +176,14 @@ export function CameraCaptureDialog({
     startCamera(facingMode);
   };
 
-  // Confirm and upload photo
-  const handleUsePhoto = async (blobToUpload?: Blob) => {
-    const blob = blobToUpload || capturedBlob;
+  // Return the local file to the survey form; saving the survey uploads it.
+  const handleUsePhoto = (selectedBlob?: Blob) => {
+    const blob = selectedBlob || capturedBlob;
     if (!blob) return;
-
-    try {
-      setIsUploading(true);
-      const fileName = `${docKey}_${Date.now()}.jpg`;
-      const rawFile = new File([blob], fileName, { type: "image/jpeg" });
-      const file = await compressImageFile(rawFile, 1600, 1600, 0.82);
-
-      const formData = new FormData();
-      formData.append("file", file);
-
-      const result = await uploadDocumentFile(formData);
-
-      if (result.success && result.url) {
-        // Ensure direct link with domain name and path format
-        const finalUrl = result.url.startsWith("http")
-          ? result.url
-          : `${window.location.origin}${result.url}`;
-
-        onCaptureSuccess(finalUrl);
-        toast.success(`${title} photo captured and saved!`);
-        onOpenChange(false);
-      } else {
-        toast.error(result.error || "Failed to save photo");
-      }
-    } catch (err: any) {
-      console.error("Upload error:", err);
-      toast.error("Failed to upload photo. Please try again.");
-    } finally {
-      setIsUploading(false);
-    }
+    const fileName = `${docKey}_${Date.now()}.jpg`;
+    const file = new File([blob], fileName, { type: blob.type || "image/jpeg" });
+    onCaptureSuccess(file);
+    onOpenChange(false);
   };
 
   // Handle fallback file upload
@@ -338,7 +308,6 @@ export function CameraCaptureDialog({
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={isUploading}
                 onClick={handleRetake}
                 className="flex-1 border-zinc-700 bg-zinc-900 text-white hover:bg-zinc-800 gap-1.5 text-xs h-10"
               >
@@ -348,21 +317,11 @@ export function CameraCaptureDialog({
               <Button
                 type="button"
                 size="sm"
-                disabled={isUploading}
                 onClick={() => handleUsePhoto()}
                 className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white gap-1.5 text-xs h-10 font-semibold"
               >
-                {isUploading ? (
-                  <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    Saving...
-                  </>
-                ) : (
-                  <>
-                    <Check className="h-4 w-4" />
-                    Use Photo
-                  </>
-                )}
+                <Check className="h-4 w-4" />
+                Use Photo
               </Button>
             </div>
           ) : (

@@ -52,7 +52,7 @@ export function DataTablePagination({
                 <SelectValue placeholder={pageSize} />
               </SelectTrigger>
               <SelectContent side="top">
-                <SelectItem value="20">20</SelectItem>
+                <SelectItem value="10">10</SelectItem>
                 <SelectItem value="50">50</SelectItem>
                 <SelectItem value="100">100</SelectItem>
               </SelectContent>

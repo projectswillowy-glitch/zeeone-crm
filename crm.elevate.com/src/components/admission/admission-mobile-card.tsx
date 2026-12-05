@@ -23,39 +23,22 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { AdmissionStatus } from '@/types/admission';
-
-interface AdmissionListItem {
-  id: string;
-  admissionNumber: string;
-  candidateName: string;
-  mobileNumber: string;
-  email: string | null;
-  status: AdmissionStatus;
-  createdAt: Date;
-  course: {
-    id: string;
-    name: string;
-  };
-  additionalNotes?: string | null;
-  assignedToUser?: {
-    id: string;
-    name: string;
-  } | null;
-}
+import type { AdmissionListItem } from '@/types/admission';
 
 interface AdmissionMobileCardProps {
   admission: AdmissionListItem;
   onView: (id: string) => void;
-  onEdit: (admission: any) => void;
+  canManage: boolean;
+  onEdit: (admission: AdmissionListItem) => void;
   onDelete: (id: string, candidateName: string) => void;
-  onReassign: (admission: any) => void;
+  onReassign: (admission: AdmissionListItem) => void;
   formatDate: (date: Date) => string;
 }
 
 export const AdmissionMobileCard = memo(function AdmissionMobileCard({
   admission,
   onView,
+  canManage,
   onEdit,
   onDelete,
   onReassign,
@@ -67,25 +50,18 @@ export const AdmissionMobileCard = memo(function AdmissionMobileCard({
   if (admission.status === 'COMPLETED') {
     stageLabel = 'Installed ✓';
     stageBadgeClass = 'bg-emerald-600 text-white font-semibold';
-  } else if (admission.additionalNotes) {
-    try {
-      const parsed = JSON.parse(admission.additionalNotes);
-      if (parsed?.timelineStep === 'INSTALLED') {
-        stageLabel = 'Installed ✓';
-        stageBadgeClass = 'bg-emerald-600 text-white font-semibold';
-      } else if (parsed?.timelineStep === 'INSTALLATION_IN_PROGRESS') {
-        stageLabel = 'Installing';
-        stageBadgeClass = 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-300';
-      } else if (parsed?.timelineStep === 'MATERIAL_DISPATCHED') {
-        stageLabel = 'Dispatched';
-        stageBadgeClass = 'bg-blue-500/15 text-blue-700 dark:text-blue-400 border border-blue-300';
-      } else if (parsed?.timelineStep === 'DOCUMENTS_VERIFIED') {
-        stageLabel = 'Docs Verified';
-        stageBadgeClass = 'bg-purple-500/15 text-purple-700 dark:text-purple-400 border border-purple-300';
-      }
-    } catch {
-      // ignore
-    }
+  } else if (admission.timelineStep === 'INSTALLED') {
+    stageLabel = 'Installed ✓';
+    stageBadgeClass = 'bg-emerald-600 text-white font-semibold';
+  } else if (admission.timelineStep === 'INSTALLATION_IN_PROGRESS') {
+    stageLabel = 'Installing';
+    stageBadgeClass = 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-300';
+  } else if (admission.timelineStep === 'MATERIAL_DISPATCHED') {
+    stageLabel = 'Dispatched';
+    stageBadgeClass = 'bg-blue-500/15 text-blue-700 dark:text-blue-400 border border-blue-300';
+  } else if (admission.timelineStep === 'DOCUMENTS_VERIFIED') {
+    stageLabel = 'Docs Verified';
+    stageBadgeClass = 'bg-purple-500/15 text-purple-700 dark:text-purple-400 border border-purple-300';
   }
 
   const handleCall = (e: React.MouseEvent, phone: string) => {
@@ -155,22 +131,28 @@ export const AdmissionMobileCard = memo(function AdmissionMobileCard({
                   <Eye className="mr-2 size-3.5" />
                   View Progress
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => onEdit(admission)}>
-                  <Edit className="mr-2 size-3.5" />
-                  Edit Survey
-                </DropdownMenuItem>
+                {canManage && (
+                  <DropdownMenuItem onClick={() => onEdit(admission)}>
+                    <Edit className="mr-2 size-3.5" />
+                    Edit Survey
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuItem onClick={() => onReassign(admission)}>
                   <UserPlus className="mr-2 size-3.5" />
                   Assign Surveyor
                 </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  onClick={() => onDelete(admission.id, admission.candidateName)}
-                  className="text-destructive focus:text-destructive"
-                >
-                  <Trash2 className="mr-2 size-3.5" />
-                  Delete Record
-                </DropdownMenuItem>
+                {canManage && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      onClick={() => onDelete(admission.id, admission.candidateName)}
+                      className="text-destructive focus:text-destructive"
+                    >
+                      <Trash2 className="mr-2 size-3.5" />
+                      Delete Record
+                    </DropdownMenuItem>
+                  </>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
@@ -190,10 +172,10 @@ export const AdmissionMobileCard = memo(function AdmissionMobileCard({
             <span className="text-[11px]">{formatDate(admission.createdAt)}</span>
           </div>
 
-          {admission.assignedToUser && (
+          {admission.assignedTo && (
             <div className="flex items-center gap-1.5 col-span-2 text-[11px]">
               <UserCheck className="size-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-              <span>Surveyor: <span className="font-medium text-foreground">{admission.assignedToUser.name}</span></span>
+              <span>Surveyor: <span className="font-medium text-foreground">{admission.assignedTo.name}</span></span>
             </div>
           )}
         </div>

@@ -36,6 +36,8 @@ export interface InvoiceItem {
   itemDescription: string;
   quantity: number;
   unitPrice: number;
+  ksebBill?: number | null;
+  afterSubsidy?: number | null;
   lineTotal: number;
   invoiceId: string;
   createdAt: Date;

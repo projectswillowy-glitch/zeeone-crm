@@ -26,13 +26,13 @@ type PaginationInput =
 /**
  * Normalizes page and limit parameters safely.
  * Default page: 1
- * Default limit: 20
+ * Default limit: 10
  * Maximum limit: 100
  */
 export function normalizePagination(
   rawPageOrObj?: PaginationInput,
   rawLimit?: number | string | null,
-  defaultLimit: number = 20
+  defaultLimit: number = 10
 ): NormalizedPagination {
   let rawPage: number | string | null | undefined;
   let limitVal: number | string | null | undefined = rawLimit;

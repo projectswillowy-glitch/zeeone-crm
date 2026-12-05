@@ -1,4 +1,5 @@
 ﻿import { buildApp } from './app.js';
+import { registerImportWorker } from './modules/workflows/enquiry-import.js';
 import { config } from './config/env.js';
 import type { FastifyInstance } from 'fastify';
 
@@ -6,6 +7,7 @@ async function start() {
   let app: FastifyInstance | undefined;
   try {
     app = await buildApp();
+    registerImportWorker(app);
 
     await app.listen({
       port: config.port,

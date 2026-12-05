@@ -49,7 +49,7 @@ export default function CallRegisterPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const debouncedSearch = useDebounce(searchTerm, 300);
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const [pageSize, setPageSize] = useState(10);
   const [callLogs, setCallLogs] = useState<CallLog[]>([]);
   const [pagination, setPagination] = useState<{
     page: number;

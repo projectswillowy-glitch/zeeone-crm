@@ -6,7 +6,7 @@ export const jobOrderFilterSchema = z.object({
   startDate: z.string().optional(),
   endDate: z.string().optional(),
   page: z.coerce.number().min(1).default(1),
-  limit: z.coerce.number().min(1).max(100).default(20),
+  limit: z.coerce.number().min(1).max(100).default(10),
 });
 
 export const createJobOrderSchema = z.object({

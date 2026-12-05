@@ -96,7 +96,8 @@ export interface TelecallerPerformanceMetrics {
   conversionRate: number;
   averageCallDuration: number;
   followUpCompletion: number;
-  responseTime: number; // in hours
+  responseTime: number | null; // hours; null when no lead has been contacted
+  uncontactedEnquiries: number;
   period: DateRangeFilter;
 }
 
@@ -112,6 +113,7 @@ export interface TelecallerEnquiryStats {
 }
 
 export interface TelecallerReport {
+  branches: { id: string; name: string }[];
   performance: TelecallerPerformanceMetrics[];
   enquiryStats: TelecallerEnquiryStats[];
   totalTelecallers: number;
@@ -124,11 +126,12 @@ export interface BranchPerformanceMetrics {
   branchId: string;
   branchName: string;
   totalEnquiries: number;
+  newEnquiries: number;
   totalAdmissions: number;
   conversionRate: number;
-  totalRevenue: Prisma.Decimal.Value;
+  totalRevenue: string;
   activeStudents: number;
-  averageEnquiryValue: Prisma.Decimal.Value;
+  averageEnquiryValue: string;
   period: DateRangeFilter;
 }
 
@@ -145,6 +148,14 @@ export interface BranchEnquiryDistribution {
 }
 
 export interface BranchReport {
+  topPerformingBranchId: string | null;
+  summary: {
+    totalEnquiries: number;
+    newEnquiries: number;
+    totalSurveys: number;
+    totalRevenue: string;
+    conversionRate: number;
+  };
   performance: BranchPerformanceMetrics[];
   enquiryDistribution: BranchEnquiryDistribution[];
   totalBranches: number;

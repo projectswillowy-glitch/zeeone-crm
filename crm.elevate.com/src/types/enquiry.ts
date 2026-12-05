@@ -6,9 +6,21 @@ export enum EnquiryStatus {
   CONTACTED = 'CONTACTED',
   CONFIRMED = 'CONFIRMED',
   NOT_INTERESTED = 'NOT_INTERESTED',
+  NOT_ATTENDING = 'NOT_ATTENDING',
   FOLLOW_UP = 'FOLLOW_UP',
   DROPPED = 'DROPPED',
   INVALID = 'INVALID',
+  COMPLETED = 'COMPLETED',
+}
+
+export enum FeasibilityStatus {
+  FEASIBILITY_PAID = 'FEASIBILITY_PAID',
+  DOCUMENTS_COLLECTED = 'DOCUMENTS_COLLECTED',
+  MNRE_REGISTRATION = 'MNRE_REGISTRATION',
+  LOAN_PROCESSING = 'LOAN_PROCESSING',
+  INSTALLATION = 'INSTALLATION',
+  RF_PAID = 'RF_PAID',
+  COMPLETION_CERTIFICATE = 'COMPLETION_CERTIFICATE',
 }
 
 export enum FollowUpStatus {
@@ -26,9 +38,14 @@ export interface Enquiry {
   email?: string;
   address?: string;
   status: EnquiryStatus;
+  feasibilityStatus?: FeasibilityStatus | null;
+  feasibilityRemarks?: string | null;
   notes?: string;
   feedback?: string;
   lastContactDate?: Date;
+  completedAt?: Date | string | null;
+  surveyDueAt?: Date | string | null;
+  surveyCompleted?: boolean;
 
   // Relationships
   branchId?: string;

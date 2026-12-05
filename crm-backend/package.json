@@ -15,8 +15,11 @@
     "db:seed": "tsx prisma/seed.ts",
     "db:seed:master": "tsx scripts/seed-master-data.ts",
     "db:migrate": "prisma migrate dev",
+    "alerts:survey": "tsx src/jobs/site-survey-alerts.ts",
+    "test:survey-alerts": "tsx --test src/modules/site-survey-alerts/site-survey-alerts.test.ts src/modules/site-survey-alerts/site-survey-alerts.service.test.ts src/jobs/site-survey-alerts.test.ts",
     "test:logging": "tsx --test src/config/logging.test.ts",
-    "test": "tsx --test src/config/logging.test.ts src/modules/invoices/money.test.ts src/modules/invoices/payment.utils.test.ts src/modules/invoices/invoice-tax.test.ts src/modules/enquiries/enquiry-list.test.ts src/modules/enquiries/enquiry-detail.test.ts src/modules/enquiries/enquiry-mutations.test.ts src/modules/enquiries/enquiry-assignment.test.ts src/modules/workflows/installation-progress.test.ts src/modules/workflows/admission-assignment.test.ts src/modules/workflows/workflow.routes.test.ts src/modules/workflows/auth.test.ts"
+    "test": "tsx --test src/modules/customers/customer-pagination.test.ts src/config/logging.test.ts src/modules/invoices/money.test.ts src/modules/invoices/payment.utils.test.ts src/modules/invoices/invoice-tax.test.ts src/modules/invoices/invoice-delete.test.ts src/modules/enquiries/enquiry-list.test.ts src/modules/enquiries/enquiry-detail.test.ts src/modules/enquiries/enquiry-mutations.test.ts src/modules/enquiries/enquiry-assignment.test.ts src/modules/workflows/installation-progress.test.ts src/modules/workflows/admission-assignment.test.ts src/modules/workflows/workflow.routes.test.ts src/modules/workflows/auth.test.ts src/modules/users/user-lifecycle.test.ts src/modules/workflows/proposal-tables.test.ts src/modules/workflows/review-regressions.test.ts src/modules/meta-leads/meta-lead.test.ts src/modules/site-survey-alerts/site-survey-alerts.test.ts src/modules/site-survey-alerts/site-survey-alerts.service.test.ts src/jobs/site-survey-alerts.test.ts src/modules/survey-documents/survey-document.test.ts src/modules/workflows/dashboard.test.ts",
+    "test:survey-documents": "tsx --test src/modules/survey-documents/survey-document.test.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
@@ -44,6 +47,7 @@
     "zod": "^3.25.51"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.1",
     "@types/node": "^22.13.9",
     "tsx": "^4.19.4",
     "typescript": "^5.8.3"

@@ -30,6 +30,10 @@ async function fixture(role = 'admin', branch: string | null = 'branch-1') {
       },
       delete: async () => { state.deleted = true; return enquiry; },
     },
+    admission: { updateMany: async () => ({ count: 0 }) },
+    jobLead: { deleteMany: async () => ({ count: 0 }) },
+    followUp: { deleteMany: async () => ({ count: 0 }) },
+    callLog: { deleteMany: async () => ({ count: 0 }) },
     notification: { create: async () => ({}) },
   } as unknown as PrismaClient;
   const app = Fastify();
@@ -151,4 +155,76 @@ test('missing records return 404 and mutation requests require login', async (t)
     const response = await app.inject({ method, url: method === 'POST' ? '/api/v1/enquiries' : '/api/v1/enquiries/enquiry-1' });
     assert.equal(response.statusCode, 401);
   }
+});
+
+test('Completed can be manually selected and then changed back', async (t) => {
+  const { app, headers, state } = await fixture();
+  t.after(() => app.close());
+  for (const status of ['COMPLETED', 'FOLLOW_UP']) {
+    const response = await app.inject({
+      method: 'POST', url: '/api/v1/enquiries/enquiry-1/status', headers,
+      payload: { status },
+    });
+    assert.equal(response.statusCode, 200);
+    assert.equal(state.updated?.status, status);
+  }
+});
+
+for (const status of ['FEASIBILITY_PAID', 'DOCUMENTS_COLLECTED', 'MNRE_REGISTRATION', 'LOAN_PROCESSING', 'INSTALLATION', 'RF_PAID', 'COMPLETION_CERTIFICATE']) {
+  test(`manual feasibility update accepts ${status} with optional remarks`, async (t) => {
+    const { app, headers, state } = await fixture();
+    t.after(() => app.close());
+    const response = await app.inject({
+      method: 'POST', url: '/api/v1/enquiries/enquiry-1/feasibility-status', headers,
+      payload: { status, remarks: '  Verified documents  ' },
+    });
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.json().data.feasibilityStatus, status);
+    assert.equal(response.json().data.feasibilityRemarks, 'Verified documents');
+    assert.deepEqual(state.updated, { feasibilityStatus: status, feasibilityRemarks: 'Verified documents' });
+  });
+}
+
+for (const remarks of [undefined, '', '   ']) {
+  test(`feasibility remarks may be omitted or cleared: ${JSON.stringify(remarks)}`, async (t) => {
+    const { app, headers, state } = await fixture();
+    t.after(() => app.close());
+    const response = await app.inject({
+      method: 'POST', url: '/api/v1/enquiries/enquiry-1/feasibility-status', headers,
+      payload: { status: 'RF_PAID', ...(remarks !== undefined ? { remarks } : {}) },
+    });
+    assert.equal(response.statusCode, 200);
+    assert.equal(state.updated?.feasibilityRemarks, null);
+  });
+}
+
+test('invalid feasibility input cannot write to an enquiry', async (t) => {
+  const { app, headers, state } = await fixture();
+  t.after(() => app.close());
+  for (const payload of [{}, { status: 'NEW' }, { status: 'RF_PAID', remarks: 'x'.repeat(2001) }]) {
+    const response = await app.inject({ method: 'POST', url: '/api/v1/enquiries/enquiry-1/feasibility-status', headers, payload });
+    assert.equal(response.statusCode, 400);
+    assert.equal(state.updated, undefined);
+  }
+});
+
+test('feasibility updates require login and an existing enquiry', async (t) => {
+  const { app, headers, state } = await fixture();
+  t.after(() => app.close());
+  const request = { method: 'POST' as const, url: '/api/v1/enquiries/enquiry-1/feasibility-status', payload: { status: 'INSTALLATION' } };
+  assert.equal((await app.inject(request)).statusCode, 401);
+  state.found = false;
+  assert.equal((await app.inject({ ...request, headers })).statusCode, 404);
+  assert.equal(state.updated, undefined);
+});
+
+test('staff can only update feasibility for enquiries they can view', async (t) => {
+  const { app, headers, state, enquiry } = await fixture('telecaller');
+  t.after(() => app.close());
+  const request = { method: 'POST' as const, url: '/api/v1/enquiries/enquiry-1/feasibility-status', headers, payload: { status: 'DOCUMENTS_COLLECTED' } };
+  enquiry.assignedToUserId = 'someone-else';
+  assert.equal((await app.inject(request)).statusCode, 403);
+  assert.equal(state.updated, undefined);
+  enquiry.assignedToUserId = 'user-1';
+  assert.equal((await app.inject(request)).statusCode, 200);
 });

@@ -1,3 +1,5 @@
+import { requireWorkflowAccess } from './workflow-access.js';
+import { getUserEffectivePermissions } from './support/lib/permissions.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { PrismaClient } from '@prisma/client';
@@ -27,8 +29,14 @@ function serviceFor(user: WorkflowUser, overrides: Record<string, unknown> = {})
   const queries: Record<string, any[]> = { findMany: [], count: [], findFirst: [], findUnique: [], update: [] };
   const prisma = {
     admission: {
-      async findMany(args: any) { queries.findMany.push(args); return []; },
-      async count(args: any) { queries.count.push(args); return 0; },
+      async findMany(args: any) {
+        queries.findMany.push(args);
+        const rows = (overrides.findManyResult ?? []) as Record<string, unknown>[];
+        return args.select ? rows.map(row => Object.fromEntries(
+          Object.keys(args.select).filter(key => key in row).map(key => [key, row[key]]),
+        )) : rows;
+      },
+      async count(args: any) { queries.count.push(args); return overrides.totalCount ?? 0; },
       async findFirst(args: any) { queries.findFirst.push(args); return overrides.findFirstResult ?? null; },
       async findUnique(args: any) { queries.findUnique.push(args); return overrides.findUniqueResult ?? null; },
       async update(args: any) { queries.update.push(args); return { id: 'survey-1' }; },
@@ -40,6 +48,57 @@ function serviceFor(user: WorkflowUser, overrides: Record<string, unknown> = {})
   } as unknown as PrismaClient;
   return { service: createAdmissionActionsService(prisma, user), queries };
 }
+
+test('survey summaries retain page metadata and stage without sending notes or detail fields', async () => {
+  const notes = JSON.stringify({ timelineStep: 'MATERIAL_DISPATCHED', documents: { photo: 'x'.repeat(100000) } });
+  const row = {
+    id: 'survey-1', admissionNumber: 'ADM-1', candidateName: 'Customer', mobileNumber: '1234567890',
+    email: null, status: 'CONFIRMED', createdAt: new Date('2026-11-01'), assignedToUserId: 'staff',
+    assignedTo: { id: 'staff', name: 'Surveyor' }, course: { id: 'course', name: '3 KW' },
+    additionalNotes: notes, address: 'Full site address', agentCommission: 100, balance: 500,
+    createdBy: { id: 'admin', name: 'Admin', email: 'admin@example.test' },
+  };
+  const { service, queries } = serviceFor(workflowUser({ id: 'admin', role: 'admin' }), {
+    findManyResult: [row], totalCount: 45,
+  });
+  const result = await service.getAdmissions({ page: 2, search: 'Customer', courseId: 'course' });
+  const survey = result.data.admissions[0];
+  assert.equal(survey.timelineStep, 'MATERIAL_DISPATCHED');
+  assert.equal(survey.candidateName, row.candidateName);
+  assert.deepEqual(survey.assignedTo, row.assignedTo);
+  for (const field of ['additionalNotes', 'address', 'agentCommission', 'balance', 'createdBy']) {
+    assert.equal(field in survey, false, field);
+  }
+  assert.ok(JSON.stringify(result).length < 2000);
+  assert.equal(queries.findMany[0].include, undefined);
+  assert.equal(queries.findMany[0].select.address, undefined);
+  assert.equal(queries.findMany[0].select.additionalNotes, true);
+  assert.equal(queries.findMany[0].skip, 10);
+  assert.equal(queries.findMany[0].take, 10);
+  assert.deepEqual(queries.count[0].where, queries.findMany[0].where);
+  assert.deepEqual(result.data.pagination, { page: 2, limit: 10, total: 45, totalPages: 5 });
+});
+
+for (const notes of [null, '', 'legacy text', '{broken', 'null', '[]', '{"timelineStep":42}']) {
+  test(`survey summary tolerates notes without a valid stage: ${String(notes)}`, async () => {
+    const { service } = serviceFor(workflowUser({ id: 'admin', role: 'admin' }), {
+      findManyResult: [{ id: 'survey', additionalNotes: notes }],
+    });
+    const result = await service.getAdmissions({});
+    assert.equal(result.data.admissions[0].timelineStep, null);
+    assert.equal('additionalNotes' in result.data.admissions[0], false);
+  });
+}
+
+test('survey detail lookup still returns complete data for the edit form', async () => {
+  const fullSurvey = { id: 'survey', address: 'Site address', courseId: 'course', agentCommission: 125,
+    additionalNotes: '{"timelineStep":"DOCUMENTS_VERIFIED","documents":{"geoTag":"photo.jpg"}}' };
+  const { service, queries } = serviceFor(workflowUser({ id: 'admin', role: 'admin' }), { findFirstResult: fullSurvey });
+  const result = await service.getAdmissionById({ id: 'survey' });
+  assert.deepEqual(result.data, fullSurvey);
+  assert.equal(queries.findFirst[0].select, undefined);
+  assert.ok(queries.findFirst[0].include.course);
+});
 
 test('project staff list only assigned surveys', async () => {
   const user = workflowUser({ id: 'staff-1', role: 'job_orders', permissions: ['projects'] });
@@ -132,7 +191,7 @@ test('assignee list includes project users but excludes managers', async () => {
 
   const result = await service.getSurveyAssignees();
 
-  assert.deepEqual(result.data.map((assignee) => assignee.id), ['field-1']);
+  assert.deepEqual(result.data.map((assignee) => assignee.id), ['field-1', 'sales-1']);
 });
 
 test('managers cannot assign surveys outside their branch', async () => {
@@ -157,4 +216,14 @@ test('a manager can reassign a same-branch survey to eligible staff', async () =
 
   assert.equal(result.success, true);
   assert.deepEqual(queries.update[0].data, { assignedTo: { connect: { id: 'field-3' } } });
+});
+
+test('telecallers can access site surveys with default and saved permissions', () => {
+  for (const permissions of [undefined, ['dashboard', 'enquiries']]) {
+    const user = workflowUser({ id: 'telecaller-1', role: 'telecaller', permissions });
+    assert.equal(getUserEffectivePermissions(user).includes('projects'), true);
+    assert.doesNotThrow(() => requireWorkflowAccess(user, 'admission-actions', 'getAdmissions'));
+    assert.doesNotThrow(() => requireWorkflowAccess(user, 'admission-actions', 'createAdmission'));
+    assert.throws(() => requireWorkflowAccess(user, 'invoice-actions', 'getInvoices'));
+  }
 });

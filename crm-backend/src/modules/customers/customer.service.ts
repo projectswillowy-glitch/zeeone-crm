@@ -1,9 +1,23 @@
 import { PrismaClient } from '@prisma/client';
-import { CreateCustomerInput } from './customer.schema.js';
+import { CreateCustomerInput, InvoiceCustomerPageQuery } from './customer.schema.js';
+import { CustomerRepository, InvoiceCustomerOption } from './customer.repository.js';
 import { NotFoundError } from '../../errors/app-error.js';
 
 export class CustomerService {
   constructor(private prisma: PrismaClient) {}
+
+  async listInvoiceCustomerPage(query: InvoiceCustomerPageQuery): Promise<{
+    customers: Array<Omit<InvoiceCustomerOption, 'sourceType'> & { sourceType?: 'admission' | 'enquiry' }>;
+    page: number;
+    hasMore: boolean;
+  }> {
+    const rows = await new CustomerRepository(this.prisma).listInvoiceCustomerPage(query);
+    const customers = rows.slice(0, 10).map((row) => ({
+      ...row,
+      sourceType: row.sourceType ?? undefined,
+    }));
+    return { customers, page: query.page, hasMore: rows.length > 10 };
+  }
 
   async listInvoiceCustomers() {
     const [saved, admissions, enquiries] = await Promise.all([

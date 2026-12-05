@@ -5,7 +5,7 @@ export const userFilterSchema = z.object({
   role: z.string().optional(),
   branch: z.string().optional(),
   page: z.coerce.number().min(1).default(1),
-  limit: z.coerce.number().min(1).max(100).default(20),
+  limit: z.coerce.number().min(1).max(100).default(10),
 });
 
 export const updateUserSchema = z.object({

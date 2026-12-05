@@ -14,7 +14,7 @@ interface ActionResponse<T> {
 
 const SERVICE_BILLING_SORT_FIELDS = ['billDate', 'total', 'paid', 'balance', 'createdAt'];
 
-export async function listServiceBilling(page = 1, pageSize = 20, searchQuery = "", sortBy: string = 'billDate', sortOrder: 'asc' | 'desc' = 'desc', serviceId = "", courseId = ""): Promise<ActionResponse<{ data: ServiceBillingWithAdmission[]; pagination: { page: number; pageSize: number; total: number; pages: number } }>> {
+export async function listServiceBilling(page = 1, pageSize = 10, searchQuery = "", sortBy: string = 'billDate', sortOrder: 'asc' | 'desc' = 'desc', serviceId = "", courseId = ""): Promise<ActionResponse<{ data: ServiceBillingWithAdmission[]; pagination: { page: number; pageSize: number; total: number; pages: number } }>> {
   return backendPost<ActionResponse<{ data: ServiceBillingWithAdmission[]; pagination: { page: number; pageSize: number; total: number; pages: number; }; }>>('/workflows/service-actions/listServiceBilling', { page, pageSize, searchQuery, sortBy, sortOrder, serviceId, courseId });
 }
 

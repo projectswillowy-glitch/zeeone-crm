@@ -6,7 +6,7 @@ import { backendPost } from '@/lib/api/backend-server';
 
 import { z } from "zod";
 
-import { actionClient, adminActionClient, authActionClient } from "@/lib/safe-action";
+import { actionClient, authActionClient, createRoleActionClient } from "@/lib/safe-action";
 
 import { installationProgressSchema } from "@/lib/installation-progress";
 
@@ -98,13 +98,15 @@ export const updateInstallationProgress = authActionClient
     return backendPost<{ success: boolean; message: string; }>('/workflows/admission-actions/updateInstallationProgress', { input: parsedInput ?? {} });
   });
 
-export const updateAdmission = adminActionClient
+const surveyMutationActionClient = createRoleActionClient(['admin', 'telecaller']);
+
+export const updateAdmission = surveyMutationActionClient
   .schema(updateAdmissionSchema)
   .action(async ({ parsedInput }) => {
     return backendPost<UpdateAdmissionResponse>('/workflows/admission-actions/updateAdmission', { input: parsedInput ?? {} });
   });
 
-export const deleteAdmission = adminActionClient
+export const deleteAdmission = surveyMutationActionClient
   .schema(deleteAdmissionSchema)
   .action(async ({ parsedInput }) => {
     return backendPost<{ success: boolean; message: string; }>('/workflows/admission-actions/deleteAdmission', { input: parsedInput ?? {} });

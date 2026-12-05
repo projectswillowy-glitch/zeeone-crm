@@ -21,7 +21,7 @@ export function createServiceActionsService(prisma: PrismaClient, _currentUser: 
         return `SB-${year}${month}${day}-${random}`;
     }
     const SERVICE_BILLING_SORT_FIELDS = ['billDate', 'total', 'paid', 'balance', 'createdAt'];
-    async function listServiceBilling(page = 1, pageSize = 20, searchQuery = "", sortBy: string = 'billDate', sortOrder: 'asc' | 'desc' = 'desc', serviceId = "", courseId = ""): Promise<ActionResponse<{
+    async function listServiceBilling(page = 1, pageSize = 10, searchQuery = "", sortBy: string = 'billDate', sortOrder: 'asc' | 'desc' = 'desc', serviceId = "", courseId = ""): Promise<ActionResponse<{
         data: ServiceBillingWithAdmission[];
         pagination: {
             page: number;

@@ -31,7 +31,7 @@ import { formatCurrency } from '@/lib/utils';
 import { InvoiceItemsSection } from '@/components/invoice/invoice-items-section';
 import { InvoiceTotals } from '@/components/invoice/invoice-totals';
 import { InvoiceStatusUpdate } from '@/components/invoice/invoice-status-update';
-import { InvoicePaymentHistory } from '@/components/invoice/invoice-payment-history';
+import { InvoiceActivity, InvoicePaymentHistory } from '@/components/invoice/invoice-payment-history';
 import { RecordPaymentDialog, RemindersDialog } from '@/components/invoice/invoice-payments';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -318,74 +318,78 @@ export default function InvoiceDetailPage() {
         </div>
       )}
 
-      {/* Main Content Grid */}
-      <div className="grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
-        {/* Left Column - Invoice Details and Items */}
-        <div className="min-w-0 space-y-5">
-          {/* Invoice Information Card */}
-          <Card className="overflow-hidden">
-            <CardHeader className="border-b bg-muted/20 px-4 py-4 sm:px-5">
-              <CardTitle className="flex items-center gap-2 text-base"><Receipt className="size-4" />Invoice information</CardTitle>
-              <CardDescription>Customer billing details and invoice dates</CardDescription>
-            </CardHeader>
-            <CardContent className="grid gap-6 p-4 md:grid-cols-[minmax(0,1.1fr)_minmax(250px,.9fr)] sm:p-5">
-              <section className="min-w-0 space-y-4">
-                <div className="flex items-center gap-2 text-sm font-semibold"><User className="size-4 text-muted-foreground" />Billed to</div>
-                <div className="rounded-lg border bg-muted/10 p-4">
-                  <h3 className="break-words text-base font-semibold">{invoice.customer?.name || invoice.billedTo.split('\n')[0]}</h3>
-                  <div className="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
-                    {invoice.customer?.phone && <div className="min-w-0"><span className="block text-xs text-muted-foreground">Phone</span><span className="break-all">{invoice.customer.phone}</span></div>}
-                    {invoice.customer?.email && <div className="min-w-0"><span className="block text-xs text-muted-foreground">Email</span><span className="break-all">{invoice.customer.email}</span></div>}
-                    {invoice.customer?.address && <div className="min-w-0 sm:col-span-2"><span className="block text-xs text-muted-foreground">Billing address</span><span className="whitespace-pre-wrap">{invoice.customer.address}</span></div>}
-                    {invoice.customer?.state && <div><span className="block text-xs text-muted-foreground">State</span>{invoice.customer.state}</div>}
-                    {invoice.customer?.gstin && <div><span className="block text-xs text-muted-foreground">GSTIN</span>{invoice.customer.gstin}</div>}
-                    {!invoice.customer && <p className="whitespace-pre-wrap text-muted-foreground sm:col-span-2">{invoice.billedTo}</p>}
-                  </div>
+      <div className="min-w-0 space-y-5">
+        {/* Invoice Information Card */}
+        <Card className="overflow-hidden">
+          <CardHeader className="border-b bg-muted/20 px-4 py-4 sm:px-5">
+            <CardTitle className="flex items-center gap-2 text-base"><Receipt className="size-4" />Invoice information</CardTitle>
+            <CardDescription>Customer billing details and invoice dates</CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-6 p-4 md:grid-cols-[minmax(0,1.1fr)_minmax(250px,.9fr)] sm:p-5">
+            <section className="min-w-0 space-y-4">
+              <div className="flex items-center gap-2 text-sm font-semibold"><User className="size-4 text-muted-foreground" />Billed to</div>
+              <div className="rounded-lg border bg-muted/10 p-4">
+                <h3 className="break-words text-base font-semibold">{invoice.customer?.name || invoice.billedTo.split('\n')[0]}</h3>
+                <div className="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+                  {invoice.customer?.phone && <div className="min-w-0"><span className="block text-xs text-muted-foreground">Phone</span><span className="break-all">{invoice.customer.phone}</span></div>}
+                  {invoice.customer?.email && <div className="min-w-0"><span className="block text-xs text-muted-foreground">Email</span><span className="break-all">{invoice.customer.email}</span></div>}
+                  {invoice.customer?.address && <div className="min-w-0 sm:col-span-2"><span className="block text-xs text-muted-foreground">Billing address</span><span className="whitespace-pre-wrap">{invoice.customer.address}</span></div>}
+                  {invoice.customer?.state && <div><span className="block text-xs text-muted-foreground">State</span>{invoice.customer.state}</div>}
+                  {invoice.customer?.gstin && <div><span className="block text-xs text-muted-foreground">GSTIN</span>{invoice.customer.gstin}</div>}
+                  {!invoice.customer && <p className="whitespace-pre-wrap text-muted-foreground sm:col-span-2">{invoice.billedTo}</p>}
                 </div>
-                {invoice.notes && <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-4 text-sm dark:border-amber-900 dark:bg-amber-950/20"><h4 className="mb-1 font-semibold">Notes</h4><p className="whitespace-pre-wrap break-words text-muted-foreground">{invoice.notes}</p></div>}
-              </section>
-              <section className="space-y-3">
-                <h3 className="text-sm font-semibold">Invoice details</h3>
-                <dl className="grid gap-3 sm:grid-cols-2 md:grid-cols-1 2xl:grid-cols-2">
-                  <div className="rounded-lg border p-3"><dt className="flex items-center gap-1.5 text-xs text-muted-foreground"><Calendar className="size-3.5" />Invoice date</dt><dd className="mt-1 text-sm font-semibold">{formatDate(invoice.invoiceDate)}</dd></div>
-                  <div className="rounded-lg border p-3"><dt className="flex items-center gap-1.5 text-xs text-muted-foreground"><Clock className="size-3.5" />Due date</dt><dd className="mt-1 text-sm font-semibold">{invoice.dueDate ? formatDate(invoice.dueDate) : 'No due date'}</dd></div>
-                  <div className="rounded-lg border p-3"><dt className="flex items-center gap-1.5 text-xs text-muted-foreground"><IndianRupee className="size-3.5" />Tax rate</dt><dd className="mt-1 text-sm font-semibold">{(invoice.taxRate * 100).toFixed(1)}%</dd></div>
-                  <div className="rounded-lg border p-3"><dt className="flex items-center gap-1.5 text-xs text-muted-foreground"><User className="size-3.5" />Created by</dt><dd className="mt-1 break-words text-sm font-semibold">{invoice.createdBy?.name || '—'}</dd></div>
-                </dl>
-              </section>
-            </CardContent>
-          </Card>
+              </div>
+              {invoice.notes && <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-4 text-sm dark:border-amber-900 dark:bg-amber-950/20"><h4 className="mb-1 font-semibold">Notes</h4><p className="whitespace-pre-wrap break-words text-muted-foreground">{invoice.notes}</p></div>}
+            </section>
+            <section className="space-y-3">
+              <h3 className="text-sm font-semibold">Invoice details</h3>
+              <dl className="grid gap-3 sm:grid-cols-2">
+                <div className="rounded-lg border p-3"><dt className="flex items-center gap-1.5 text-xs text-muted-foreground"><Calendar className="size-3.5" />Invoice date</dt><dd className="mt-1 text-sm font-semibold">{formatDate(invoice.invoiceDate)}</dd></div>
+                <div className="rounded-lg border p-3"><dt className="flex items-center gap-1.5 text-xs text-muted-foreground"><Clock className="size-3.5" />Due date</dt><dd className="mt-1 text-sm font-semibold">{invoice.dueDate ? formatDate(invoice.dueDate) : 'No due date'}</dd></div>
+                <div className="rounded-lg border p-3"><dt className="flex items-center gap-1.5 text-xs text-muted-foreground"><IndianRupee className="size-3.5" />Tax rate</dt><dd className="mt-1 text-sm font-semibold">{(invoice.taxRate * 100).toFixed(1)}%</dd></div>
+                <div className="rounded-lg border p-3"><dt className="flex items-center gap-1.5 text-xs text-muted-foreground"><User className="size-3.5" />Created by</dt><dd className="mt-1 break-words text-sm font-semibold">{invoice.createdBy?.name || '—'}</dd></div>
+              </dl>
+            </section>
+          </CardContent>
+        </Card>
 
-          {/* Invoice Items */}
-          <InvoiceItemsSection
-            invoiceId={invoice.id}
-            items={invoice.items}
-            onItemsChange={fetchInvoice}
-          />
+        {/* Invoice Items */}
+        <InvoiceItemsSection
+          invoiceId={invoice.id}
+          items={invoice.items}
+          onItemsChange={fetchInvoice}
+        />
+
+        <InvoiceTotals
+          subtotal={invoice.subtotal}
+          taxRate={invoice.taxRate}
+          taxAmount={invoice.taxAmount}
+          serviceCharge={invoice.serviceCharge}
+          otherCharges={invoice.otherCharges}
+          totalAmount={invoice.totalAmount}
+          amountPaid={invoice.amountPaid ?? 0}
+          balanceDue={invoice.balanceDue ?? invoice.totalAmount - (invoice.amountPaid ?? 0)}
+        />
+
+        <div className="grid min-w-0 auto-rows-fr gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           <InvoicePaymentHistory invoice={invoice} onChange={fetchInvoice} />
-        </div>
-
-        {/* Right Column - Summary and Actions */}
-        <div className="min-w-0 space-y-5">
           <Card className="shadow-sm">
             <CardHeader className="border-b bg-muted/20 px-4 py-4 sm:px-5"><CardTitle className="text-base">Invoice status</CardTitle><CardDescription>Update the current payment state</CardDescription></CardHeader>
             <CardContent className="p-4 sm:p-5"><InvoiceStatusUpdate invoiceId={invoice.id} currentStatus={invoice.status} onStatusUpdate={fetchInvoice} /></CardContent>
           </Card>
-          <div className="xl:sticky xl:top-5 xl:self-start">
-            <InvoiceTotals
-              subtotal={invoice.subtotal}
-              taxRate={invoice.taxRate}
-              taxAmount={invoice.taxAmount}
-              serviceCharge={invoice.serviceCharge}
-              otherCharges={invoice.otherCharges}
-              totalAmount={invoice.totalAmount}
-              amountPaid={invoice.amountPaid ?? 0}
-              balanceDue={invoice.balanceDue ?? invoice.totalAmount - (invoice.amountPaid ?? 0)}
-            />
-          </div>
         </div>
+
+        <InvoiceActivity activities={invoice.activities} />
       </div>
-      <RecordPaymentDialog open={paymentOpen} onOpenChange={setPaymentOpen} invoiceId={invoice.id} customerName={invoice.customer?.name || invoice.billedTo.split('\n')[0]} balanceDue={Number(invoice.balanceDue ?? invoice.totalAmount - (invoice.amountPaid ?? 0))} onSuccess={fetchInvoice} />
+      <RecordPaymentDialog
+        open={paymentOpen}
+        onOpenChange={setPaymentOpen}
+        invoiceId={invoice.id}
+        customerName={invoice.customer?.name || invoice.billedTo.split('\n')[0]}
+        amountPaid={Number(invoice.amountPaid ?? 0)}
+        balanceDue={Number(invoice.balanceDue ?? invoice.totalAmount - (invoice.amountPaid ?? 0))}
+        onSuccess={fetchInvoice}
+      />
       <RemindersDialog open={remindersOpen} onOpenChange={setRemindersOpen} invoiceId={invoice.id} remindersEnabled={invoice.remindersEnabled ?? false} reminderRules={invoice.reminderRules ?? []} email={invoice.customer?.email} onSuccess={fetchInvoice} />
       <Dialog open={sendOpen} onOpenChange={(open) => { if (!isSending) setSendOpen(open); }}>
         <DialogContent><DialogHeader><DialogTitle>Send Invoice</DialogTitle><DialogDescription>Send the invoice PDF to your customer by email.</DialogDescription></DialogHeader><form onSubmit={(event) => void handleSendInvoice(event)} className="space-y-4"><label className="grid gap-2 text-sm font-medium">To<Input type="email" required value={sendEmail} onChange={(event) => setSendEmail(event.target.value)} placeholder="customer@example.com" /></label><DialogFooter><Button type="button" variant="outline" onClick={() => setSendOpen(false)} disabled={isSending}>Cancel</Button><Button type="submit" disabled={isSending}>{isSending ? 'Sending…' : 'Send with PDF'}</Button></DialogFooter></form></DialogContent>

@@ -73,6 +73,7 @@ export function AssignEnquiryDialog({
   const [startDate, setStartDate] = useState<Date | undefined>(undefined);
   const [endDate, setEndDate] = useState<Date | undefined>(undefined);
   const [jobName, setJobName] = useState('');
+  const [datePickerOpen, setDatePickerOpen] = useState<string | null>(null);
   const [description, setDescription] = useState('');
   const [remarks, setRemarks] = useState('');
 
@@ -377,9 +378,9 @@ export function AssignEnquiryDialog({
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="start-date">Start Date *</Label>
-              <Popover>
+              <Popover open={datePickerOpen === "start"} onOpenChange={open => setDatePickerOpen(open ? "start" : null)}>
                 <PopoverTrigger asChild>
-                  <Button
+                  <Button type="button"
                     id="start-date"
                     variant="outline"
                     className={cn(
@@ -396,7 +397,7 @@ export function AssignEnquiryDialog({
                   <Calendar
                     mode="single"
                     selected={startDate}
-                    onSelect={setStartDate}
+                    onSelect={date => { setStartDate(date); if (date) setDatePickerOpen(null); }}
                     disabled={(date) => (endDate ? date > endDate : false)}
                     initialFocus
                   />
@@ -405,9 +406,9 @@ export function AssignEnquiryDialog({
             </div>
             <div className="space-y-2">
               <Label htmlFor="end-date">End Date *</Label>
-              <Popover>
+              <Popover open={datePickerOpen === "end"} onOpenChange={open => setDatePickerOpen(open ? "end" : null)}>
                 <PopoverTrigger asChild>
-                  <Button
+                  <Button type="button"
                     id="end-date"
                     variant="outline"
                     className={cn(
@@ -424,7 +425,7 @@ export function AssignEnquiryDialog({
                   <Calendar
                     mode="single"
                     selected={endDate}
-                    onSelect={setEndDate}
+                    onSelect={date => { setEndDate(date); if (date) setDatePickerOpen(null); }}
                     disabled={(date) => startDate ? date < startDate : false}
                     initialFocus
                   />

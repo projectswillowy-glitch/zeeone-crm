@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
+import { isSiteSurveyDone } from '../site-survey-alerts/site-survey.js';
 import type { WorkflowUser } from './workflow-user.js';
 import { Prisma } from '@prisma/client';
 import { createNotificationService } from './notification.service.js';
@@ -56,9 +57,9 @@ export function createJobOrderService(prisma: PrismaClient, currentUser: Workflo
             // Verify manager exists and get branch from manager if branchId not provided
             const manager = await prisma.user.findUnique({
                 where: { id: managerId },
-                select: { id: true, branch: true },
+                select: { id: true, branch: true, isActive: true, banned: true },
             });
-            if (!manager) {
+            if (!manager || manager.isActive === false || manager.banned) {
                 return {
                     success: false,
                     message: 'Manager not found',
@@ -413,9 +414,14 @@ export function createJobOrderService(prisma: PrismaClient, currentUser: Workflo
                     };
                 }
             }
+            const transferHistory = await prisma.userLifecycleEvent.findMany({
+                where: { action: 'DEACTIVATED', transfers: { path: ['jobs'], array_contains: [{ id }] } },
+                select: { id: true, userName: true, actorName: true, replacementName: true, createdAt: true },
+                orderBy: { createdAt: 'asc' },
+            });
             return {
                 success: true,
-                data: jobOrder,
+                data: { ...jobOrder, transferHistory },
                 message: 'Job order fetched successfully',
             };
         }
@@ -574,7 +580,7 @@ export function createJobOrderService(prisma: PrismaClient, currentUser: Workflo
             const newManager = await prisma.user.findUnique({
                 where: { id: newManagerId }
             });
-            if (!newManager) {
+            if (!newManager || newManager.isActive === false || newManager.banned) {
                 return {
                     success: false,
                     message: 'New manager user not found'
@@ -638,6 +644,7 @@ export function createJobOrderService(prisma: PrismaClient, currentUser: Workflo
                             },
                             followUps: true,
                             callLogs: true,
+                            admissions: { select: { status: true, additionalNotes: true } },
                         }
                     },
                 },
@@ -677,9 +684,10 @@ export function createJobOrderService(prisma: PrismaClient, currentUser: Workflo
                     }
                 }
             }
+            const { admissions, ...lead } = jobLead.lead;
             return {
                 success: true,
-                data: jobLead,
+                data: { ...jobLead, lead: { ...lead, surveyCompleted: admissions.some(isSiteSurveyDone) } },
                 message: 'Job lead fetched successfully',
             };
         }

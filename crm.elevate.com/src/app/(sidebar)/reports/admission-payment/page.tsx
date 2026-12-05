@@ -1,34 +1,12 @@
-import { auth } from '@/lib/auth';
-import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { Suspense } from 'react';
-import { AdmissionPaymentReportContent } from '@/components/reports/financial/admission-payment-report-content';
-import { FinancialReportSkeleton } from '@/components/reports/financial/financial-report-skeleton';
 
-export default async function AdmissionPaymentReportPage() {
-  const session = await auth.api.getSession({
-    headers: await headers(),
-  });
+type SearchParams = Record<string, string | string[] | undefined>;
 
-  if (!session) {
-    redirect('/login');
+export default async function LegacyAdmissionPaymentReportPage({ searchParams }: { searchParams: Promise<SearchParams> }): Promise<never> {
+  const params = await searchParams;
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (typeof value === 'string') query.set(key, value);
   }
-
-  // Check role-based access
-  const userRole = session.user.role || 'telecaller';
-  const hasAccess = ['admin', 'executive'].includes(userRole);
-
-  if (!hasAccess) {
-    redirect('/reports');
-  }
-
-  return (
-    <div className="flex flex-1 flex-col">
-      <div className="@container/main flex flex-1 flex-col gap-6 p-6">
-        <Suspense fallback={<FinancialReportSkeleton />}>
-          <AdmissionPaymentReportContent />
-        </Suspense>
-      </div>
-    </div>
-  );
+  redirect(`/reports/site-survey${query.size ? `?${query.toString()}` : ''}`);
 }

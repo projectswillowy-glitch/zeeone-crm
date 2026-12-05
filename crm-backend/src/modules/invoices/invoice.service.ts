@@ -1,9 +1,10 @@
 import { decimal, roundMoney } from '../../shared/utils/money.js';
-﻿import { PrismaClient, Prisma, InvoiceStatus } from '@prisma/client';
+import { PrismaClient, Prisma, InvoiceStatus } from '@prisma/client';
 import { BadRequestError, NotFoundError } from '../../errors/app-error.js';
 import { PDFService } from '../../services/pdf/pdf.service.js';
 import { CreateInvoiceInput, InvoiceFilterInput, UpdateInvoiceInput } from './invoice.schema.js';
 import { recordPaymentTx } from './invoice-workflow.service.js';
+import { InvoiceRepository } from './invoice.repository.js';
 
 export class InvoiceService {
   constructor(private prisma: PrismaClient) {}
@@ -52,9 +53,27 @@ export class InvoiceService {
     const invoice = await this.prisma.invoice.findUnique({
       where: { id },
       include: {
-        items: true,
-        payments: { orderBy: { paymentDate: 'asc' } },
-        activities: { orderBy: { createdAt: 'asc' }, include: { user: { select: { id: true, name: true } } } },
+        items: { orderBy: { createdAt: 'asc' } },
+        payments: {
+          orderBy: { paymentDate: 'asc' },
+          select: {
+            id: true,
+            paymentNumber: true,
+            paymentDate: true,
+            referenceNumber: true,
+            paymentMode: true,
+            amount: true,
+          },
+        },
+        activities: {
+          orderBy: { createdAt: 'asc' },
+          select: {
+            id: true,
+            message: true,
+            createdAt: true,
+            user: { select: { name: true } },
+          },
+        },
         customer: { select: { id: true, name: true, email: true, phone: true, address: true, state: true, gstin: true } },
         createdBy: { select: { id: true, name: true, email: true } },
       },
@@ -87,12 +106,17 @@ export class InvoiceService {
       // Calculate totals
       let subtotal = decimal(0);
       const itemsWithTotals = input.items.map((item) => {
-        const lineTotal = decimal(item.unitPrice).times(item.quantity);
+        const ksebBill = decimal(item.ksebBill ?? 0);
+        const lineTotal = item.lineTotal !== undefined && item.lineTotal !== null
+          ? decimal(item.lineTotal)
+          : decimal(item.unitPrice).plus(ksebBill).times(item.quantity);
         subtotal = subtotal.plus(lineTotal);
         return {
           itemDescription: item.itemDescription,
           quantity: item.quantity,
           unitPrice: item.unitPrice,
+          ksebBill: item.ksebBill !== undefined && item.ksebBill !== null ? decimal(item.ksebBill) : decimal(0),
+          afterSubsidy: item.afterSubsidy !== undefined && item.afterSubsidy !== null ? decimal(item.afterSubsidy) : null,
           lineTotal,
         };
       });
@@ -140,7 +164,7 @@ export class InvoiceService {
         await recordPaymentTx(tx, invoice.id, input.initialPayment, currentUserId, { allowDraft: true });
       }
       return tx.invoice.findUniqueOrThrow({ where: { id: invoice.id }, include: { items: true, payments: true, activities: { include: { user: { select: { id: true, name: true } } } }, customer: { select: { id: true, name: true, email: true, phone: true, address: true, state: true, gstin: true } }, createdBy: { select: { id: true, name: true, email: true } } } });
-    });
+    }, { timeout: 15000 });
   }
 
   async updateInvoice(id: string, input: UpdateInvoiceInput, currentUserId: string) {
@@ -173,13 +197,18 @@ export class InvoiceService {
 
         subtotal = decimal(0);
         const newItems = input.items.map((item) => {
-          const lineTotal = decimal(item.unitPrice).times(item.quantity);
+          const ksebBill = decimal(item.ksebBill ?? 0);
+          const lineTotal = item.lineTotal !== undefined && item.lineTotal !== null
+            ? decimal(item.lineTotal)
+            : decimal(item.unitPrice).plus(ksebBill).times(item.quantity);
           subtotal = subtotal.plus(lineTotal);
           return {
             invoiceId: id,
             itemDescription: item.itemDescription,
             quantity: item.quantity,
             unitPrice: item.unitPrice,
+            ksebBill: item.ksebBill !== undefined && item.ksebBill !== null ? decimal(item.ksebBill) : decimal(0),
+            afterSubsidy: item.afterSubsidy !== undefined && item.afterSubsidy !== null ? decimal(item.afterSubsidy) : null,
             lineTotal,
           };
         });
@@ -219,9 +248,11 @@ export class InvoiceService {
           otherCharges,
           totalAmount,
           balanceDue,
-          status: decimal(existing.amountPaid).greaterThan(0)
-            ? balanceDue.isZero() ? InvoiceStatus.PAID : InvoiceStatus.PARTIALLY_PAID
-            : (input.status ?? existing.status) as InvoiceStatus,
+          status: input.status === InvoiceStatus.CANCELLED || (existing.status === InvoiceStatus.CANCELLED && input.status === undefined)
+            ? InvoiceStatus.CANCELLED
+            : decimal(existing.amountPaid).greaterThan(0)
+              ? balanceDue.isZero() ? InvoiceStatus.PAID : InvoiceStatus.PARTIALLY_PAID
+              : (input.status ?? existing.status) as InvoiceStatus,
           notes: input.notes,
         },
         include: {
@@ -242,7 +273,7 @@ export class InvoiceService {
           createdBy: { select: { id: true, name: true, email: true } },
         },
       });
-    });
+    }, { timeout: 15000 });
   }
 
   async addItem(invoiceId: string, input: import('./invoice.schema.js').InvoiceItemInput, userId: string) {
@@ -250,9 +281,21 @@ export class InvoiceService {
       await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "invoice" WHERE "id" = ${invoiceId} FOR UPDATE`);
       const invoice = await tx.invoice.findUnique({ where: { id: invoiceId } });
       if (!invoice) throw new NotFoundError('Invoice');
-      const lineTotal = decimal(input.unitPrice).times(input.quantity);
-      await tx.invoiceItem.create({ data: { invoiceId, ...input, lineTotal } });
-      return this.recalculateInvoice(tx, invoiceId, userId, `Item added: ${input.itemDescription}`);
+      const ksebBill = decimal(input.ksebBill ?? 0);
+      const lineTotal = input.lineTotal !== undefined && input.lineTotal !== null
+        ? decimal(input.lineTotal)
+        : decimal(input.unitPrice).plus(ksebBill).times(input.quantity);
+      const addedItem = await tx.invoiceItem.create({
+        data: {
+          invoiceId,
+          ...input,
+          ksebBill: input.ksebBill !== undefined && input.ksebBill !== null ? decimal(input.ksebBill) : decimal(0),
+          afterSubsidy: input.afterSubsidy !== undefined && input.afterSubsidy !== null ? decimal(input.afterSubsidy) : null,
+          lineTotal,
+        },
+      });
+      const updated = await this.recalculateInvoice(tx, invoiceId, userId, `Item added: ${input.itemDescription}`);
+      return { ...updated, addedItem };
     });
   }
 
@@ -262,7 +305,19 @@ export class InvoiceService {
       if (!current) throw new NotFoundError('Invoice item');
       await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "invoice" WHERE "id" = ${current.invoiceId} FOR UPDATE`);
       const changed = { ...current, ...input };
-      await tx.invoiceItem.update({ where: { id: itemId }, data: { ...input, lineTotal: decimal(changed.unitPrice).times(changed.quantity) } });
+      const ksebBill = decimal(changed.ksebBill ?? 0);
+      const lineTotal = input.lineTotal !== undefined && input.lineTotal !== null
+        ? decimal(input.lineTotal)
+        : decimal(changed.unitPrice).plus(ksebBill).times(changed.quantity);
+      await tx.invoiceItem.update({
+        where: { id: itemId },
+        data: {
+          ...input,
+          ksebBill: changed.ksebBill !== undefined && changed.ksebBill !== null ? decimal(changed.ksebBill) : undefined,
+          afterSubsidy: changed.afterSubsidy !== undefined && changed.afterSubsidy !== null ? decimal(changed.afterSubsidy) : undefined,
+          lineTotal,
+        },
+      });
       return this.recalculateInvoice(tx, current.invoiceId, userId, `Item updated: ${changed.itemDescription}`);
     });
   }
@@ -288,15 +343,38 @@ export class InvoiceService {
     const totalAmount = roundMoney(Prisma.Decimal.max(0, grossAmount.plus(additionalCharges).minus(invoice.withholdingAmount)));
     if (totalAmount.lessThan(invoice.amountPaid)) throw new BadRequestError('Invoice total cannot be reduced below the amount already paid');
     const balanceDue = roundMoney(totalAmount.minus(invoice.amountPaid));
-    const status = decimal(invoice.amountPaid).greaterThan(0) ? balanceDue.isZero() ? InvoiceStatus.PAID : InvoiceStatus.PARTIALLY_PAID : invoice.status;
+    const status = invoice.status === InvoiceStatus.CANCELLED ? InvoiceStatus.CANCELLED
+      : decimal(invoice.amountPaid).greaterThan(0) ? balanceDue.isZero() ? InvoiceStatus.PAID : InvoiceStatus.PARTIALLY_PAID : invoice.status;
     await tx.invoice.update({ where: { id: invoiceId }, data: { subtotal, taxAmount, totalAmount, balanceDue, status } });
     await tx.invoiceActivity.create({ data: { invoiceId, userId, type: 'invoice_updated', message } });
     return tx.invoice.findUniqueOrThrow({ where: { id: invoiceId }, include: { items: true } });
   }
 
-  async deleteInvoice(id: string) {
-    await this.getInvoiceById(id);
-    return this.prisma.invoice.delete({ where: { id } });
+  async permanentlyDeleteInvoice(id: string): Promise<void> {
+    await new InvoiceRepository(this.prisma).permanentlyDeleteCancelled(id);
+  }
+
+  async deleteInvoice(id: string, userId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "invoice" WHERE "id" = ${id} FOR UPDATE`);
+      const existing = await tx.invoice.findUnique({ where: { id } });
+      if (!existing) throw new NotFoundError('Invoice');
+      const invoice = await tx.invoice.update({
+        where: { id },
+        data: { status: InvoiceStatus.CANCELLED, shareToken: null, remindersEnabled: false },
+      });
+      if (existing.status !== InvoiceStatus.CANCELLED) {
+        await tx.invoiceActivity.create({ data: { invoiceId: id, userId, type: 'cancelled', message: 'Invoice cancelled; payment history retained' } });
+      }
+      return invoice;
+    });
+  }
+
+  async recalculateTotals(invoiceId: string, userId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "invoice" WHERE "id" = ${invoiceId} FOR UPDATE`);
+      return this.recalculateInvoice(tx, invoiceId, userId, 'Invoice totals recalculated');
+    });
   }
 
   async generatePDF(id: string) {

@@ -1,0 +1,44 @@
+name: Site survey alerts
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-survey-alerts
+  cancel-in-progress: false
+
+jobs:
+  check-surveys:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out backend
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: |
+          npm install --global pnpm@12.15.0
+          pnpm install --frozen-lockfile
+
+      - name: Generate Prisma client
+        run: pnpm exec prisma generate
+        env:
+          POSTGRES_PRISMA_DATABASE_URL: postgresql://unused:unused@localhost:5432/unused
+
+      - name: Check overdue site surveys
+        run: pnpm run alerts:survey
+        env:
+          NODE_ENV: production
+          POSTGRES_PRISMA_DATABASE_URL: ${{ secrets.POSTGRES_PRISMA_DATABASE_URL }}
