@@ -1,5 +1,6 @@
 {
   "version": 2,
+  "installCommand": "pnpm install --frozen-lockfile --node-linker=hoisted && pnpm exec prisma generate",
   "buildCommand": "npx prisma generate && npx tsc",
   "functions": {
     "api/index.ts": {
