@@ -82,6 +82,7 @@ export default function EnquiriesPage() {
     pages: number;
   } | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   // Edit dialog state
   const [editDialogOpen, setEditDialogOpen] = useState(false);
@@ -135,6 +136,7 @@ export default function EnquiriesPage() {
   // Fetch enquiries
   const fetchEnquiriesData = useCallback(async () => {
     setIsLoading(true);
+    setLoadError(null);
     try {
       const result = await fetchEnquiries({
         page: currentPage,
@@ -148,10 +150,13 @@ export default function EnquiriesPage() {
         setEnquiries((result.data as Enquiry[]) || []);
         setPagination(result.pagination || null);
       } else {
-        toast.error(result.message || 'Failed to fetch enquiries');
+        throw new Error(result.message || 'Failed to fetch enquiries');
       }
-    } catch {
-      toast.error('Failed to fetch enquiries');
+    } catch (error) {
+      console.error('Failed to fetch enquiries:', error);
+      const message = 'We couldn’t load enquiries right now. Please try again.';
+      setLoadError(message);
+      toast.error(message);
     } finally {
       setIsLoading(false);
     }
@@ -446,6 +451,14 @@ export default function EnquiriesPage() {
                 <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
                 <div className="text-sm text-muted-foreground">Loading enquiries...</div>
               </div>
+            </div>
+          ) : loadError ? (
+            <div role="alert" className="p-6">
+              <EmptyState
+                title="Unable to load enquiries"
+                description={loadError}
+                action={{ label: 'Retry', onClick: () => void fetchEnquiriesData() }}
+              />
             </div>
           ) : enquiries.length === 0 ? (
             <div className="p-6">

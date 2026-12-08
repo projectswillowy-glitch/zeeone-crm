@@ -12,15 +12,25 @@ export interface UserSessionData {
   branch?: string | null;
 }
 
+function readStoredUser(): UserSessionData | null {
+  const stored = localStorage.getItem('user');
+  if (!stored) return null;
+  const user = JSON.parse(stored);
+  if (!user || typeof user !== 'object' || Array.isArray(user)) return null;
+  const role = typeof user.role === 'string'
+    ? user.role
+    : typeof user.role?.name === 'string' ? user.role.name : '';
+  return { ...user, role: role.trim().toLowerCase() };
+}
+
 export function useSession() {
   const [data, setData] = useState<{ user: UserSessionData; session: { id: string } } | null>(null);
   const [isPending, setIsPending] = useState(true);
 
   useEffect(() => {
     try {
-      const stored = localStorage.getItem('user');
-      if (stored) {
-        const user = JSON.parse(stored);
+      const user = readStoredUser();
+      if (user) {
         setData({
           user,
           session: { id: user.id },
@@ -37,9 +47,8 @@ export const authClient = {
   useSession,
   async getSession() {
     try {
-      const stored = localStorage.getItem('user');
-      if (stored) {
-        const user = JSON.parse(stored);
+      const user = readStoredUser();
+      if (user) {
         return { data: { user, session: { id: user.id } }, error: null };
       }
     } catch (e) {}

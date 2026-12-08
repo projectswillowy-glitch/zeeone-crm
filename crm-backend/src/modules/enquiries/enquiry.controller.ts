@@ -16,6 +16,12 @@ import { z } from 'zod';
 import { invalidateDashboardCache } from '../workflows/support/lib/cache/cache-invalidation.js';
 
 export class EnquiryController {
+  static async checkPhone(request: FastifyRequest, reply: FastifyReply) {
+    const input = z.object({ phone: z.string().trim().min(10).max(15) }).parse(request.body);
+    const service = new EnquiryService(request.server.prisma);
+    return reply.send(successResponse(await service.checkPhone(input.phone)));
+  }
+
   static async updateFeasibility(request: FastifyRequest, reply: FastifyReply) {
     const { id } = request.params as { id: string };
     const input = feasibilitySchema.parse(request.body);

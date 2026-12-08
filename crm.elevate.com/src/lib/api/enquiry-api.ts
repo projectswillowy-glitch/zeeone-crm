@@ -72,6 +72,27 @@ export async function createEnquiry(input: CreateEnquiryInput) {
   return result;
 }
 
+export type EnquiryPhoneCheck = {
+  exists: boolean;
+  duplicate: { id: string; customerName: string; assignedToName: string | null } | null;
+};
+
+export async function checkEnquiryPhone(phone: string): Promise<EnquiryPhoneCheck> {
+  const token = localStorage.getItem('token');
+  if (!token) throw new Error('Your session has expired. Sign in again to continue.');
+  const apiUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1').replace(/\/$/, '');
+  const response = await authenticatedFetch(`${apiUrl}/enquiries/check-phone`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ phone }),
+  });
+  const result: { success: boolean; data?: EnquiryPhoneCheck; error?: { message?: string } } = await response.json();
+  if (!response.ok || !result.success || typeof result.data?.exists !== 'boolean') {
+    throw new Error(result.error?.message || 'Unable to check phone number');
+  }
+  return result.data;
+}
+
 export async function updateEnquiry(input: UpdateEnquiryInput) {
   const token = localStorage.getItem('token');
   if (!token) throw new Error('Your session has expired. Sign in again to continue.');
@@ -150,7 +171,6 @@ export async function fetchEnquiry(id: string) {
 
 export async function fetchEnquiries(filters: EnquiryFilters = {}) {
   const token = localStorage.getItem('token');
-  if (!token) throw new Error('Your session has expired. Sign in again to continue.');
 
   const params = new URLSearchParams();
   if (filters.page !== undefined) params.set('page', String(filters.page));
@@ -168,10 +188,16 @@ export async function fetchEnquiries(filters: EnquiryFilters = {}) {
 
   const apiUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1').replace(/\/$/, '');
   const response = await authenticatedFetch(`${apiUrl}/enquiries?${params}`, {
-    headers: { Authorization: `Bearer ${token}` },
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    credentials: 'include',
     cache: 'no-store',
   });
-  const result: EnquiryListResponse = await response.json();
+  let result: EnquiryListResponse;
+  try {
+    result = await response.json();
+  } catch {
+    throw new Error(`Unable to load enquiries (HTTP ${response.status}). Please try again.`);
+  }
   if (!response.ok || !result.success) {
     throw new Error(result.error?.message || result.message || 'Failed to fetch enquiries');
   }

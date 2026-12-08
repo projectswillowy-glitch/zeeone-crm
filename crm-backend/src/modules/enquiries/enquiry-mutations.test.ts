@@ -12,6 +12,8 @@ async function fixture(role = 'admin', branch: string | null = 'branch-1') {
   const enquiry = { id: 'enquiry-1', candidateName: 'Example', assignedToUserId: 'user-1', createdByUserId: 'user-1' };
   const state = {
     found: true,
+    existingPhone: null as string | null,
+    duplicateAssignee: { name: 'Assigned Employee' } as { name: string } | null,
     created: undefined as Prisma.EnquiryUncheckedCreateInput | undefined,
     updated: undefined as Prisma.EnquiryUncheckedUpdateInput | undefined,
     deleted: false,
@@ -19,6 +21,10 @@ async function fixture(role = 'admin', branch: string | null = 'branch-1') {
   const prisma = {
     user: { findUnique: async () => user },
     enquiry: {
+      findFirst: async ({ where }: { where: Prisma.EnquiryWhereInput }) =>
+        state.existingPhone === where.phone
+          ? { id: 'existing-enquiry', candidateName: 'Existing Customer', assignedTo: state.duplicateAssignee, notes: 'Private notes' }
+          : null,
       findUnique: async () => state.found ? enquiry : null,
       create: async ({ data }: { data: Prisma.EnquiryUncheckedCreateInput }) => {
         state.created = data;
@@ -47,6 +53,71 @@ async function fixture(role = 'admin', branch: string | null = 'branch-1') {
 }
 
 const createInput = { candidateName: 'Example', phone: '9876543210', branchId: 'selected-branch' };
+
+test('phone check reports customer and assignee across branches without exposing other details', async (t) => {
+  const { app, headers, state } = await fixture('telecaller', 'another-branch');
+  t.after(() => app.close());
+  state.existingPhone = createInput.phone;
+  for (const [phone, exists] of [[createInput.phone, true], ['9123456789', false]] as const) {
+    const response = await app.inject({
+      method: 'POST', url: '/api/v1/enquiries/check-phone', headers, payload: { phone },
+    });
+    assert.equal(response.statusCode, 200);
+    assert.deepEqual(response.json(), { success: true, data: {
+      exists,
+      duplicate: exists ? { id: 'existing-enquiry', customerName: 'Existing Customer', assignedToName: 'Assigned Employee' } : null,
+    } });
+  }
+  assert.equal(state.created, undefined);
+});
+
+test('phone check reports an unassigned duplicate without an assignee name', async (t) => {
+  const { app, headers, state } = await fixture();
+  t.after(() => app.close());
+  state.existingPhone = createInput.phone;
+  state.duplicateAssignee = null;
+  const response = await app.inject({
+    method: 'POST', url: '/api/v1/enquiries/check-phone', headers, payload: { phone: createInput.phone },
+  });
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(response.json().data, {
+    exists: true, duplicate: { id: 'existing-enquiry', customerName: 'Existing Customer', assignedToName: null },
+  });
+});
+
+test('phone check requires authentication and a valid phone', async (t) => {
+  const { app, headers } = await fixture();
+  t.after(() => app.close());
+  const request = { method: 'POST' as const, url: '/api/v1/enquiries/check-phone' };
+  assert.equal((await app.inject({ ...request, payload: { phone: createInput.phone } })).statusCode, 401);
+  for (const payload of [{}, { phone: '123' }, { phone: '1'.repeat(16) }, { phone: ' '.repeat(10) }]) {
+    assert.equal((await app.inject({ ...request, headers, payload })).statusCode, 400);
+  }
+});
+
+test('create rejects an existing phone across branches without saving', async (t) => {
+  const { app, headers, state } = await fixture('telecaller', 'another-branch');
+  t.after(() => app.close());
+  state.existingPhone = createInput.phone;
+  const response = await app.inject({
+    method: 'POST', url: '/api/v1/enquiries', headers, payload: createInput,
+  });
+  assert.equal(response.statusCode, 409);
+  assert.equal(response.json().error.message, 'An enquiry with this phone number already exists');
+  assert.equal(state.created, undefined);
+});
+
+test('create trims phone numbers before checking for duplicates', async (t) => {
+  const { app, headers, state } = await fixture();
+  t.after(() => app.close());
+  state.existingPhone = createInput.phone;
+  const response = await app.inject({
+    method: 'POST', url: '/api/v1/enquiries', headers,
+    payload: { ...createInput, phone: ` ${createInput.phone} ` },
+  });
+  assert.equal(response.statusCode, 409);
+  assert.equal(state.created, undefined);
+});
 
 test('create saves the form relationships, notes, creator and assignee', async (t) => {
   const { app, headers, state } = await fixture();

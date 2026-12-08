@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -43,7 +44,8 @@ import {
   getRequiredServices,
   getUsers,
 } from "@/server/actions/enquiry-action";
-import { createEnquiry, updateEnquiry } from "@/lib/api/enquiry-api";
+import { checkEnquiryPhone, createEnquiry, updateEnquiry } from "@/lib/api/enquiry-api";
+import type { EnquiryPhoneCheck } from "@/lib/api/enquiry-api";
 import { EnquiryStatus, Enquiry } from "@/types/enquiry";
 import { ENQUIRY_STATUS_OPTIONS } from "@/constants/enquiry";
 import {
@@ -128,6 +130,11 @@ export function EnquiryFormDialog({
 }: EnquiryFormDialogProps) {
   const [internalOpen, setInternalOpen] = useState(false);
   const [isExecuting, setIsExecuting] = useState(false);
+  const [phoneCheck, setPhoneCheck] = useState<{
+    phone: string;
+    status: "checking" | "duplicate" | "available" | "failed";
+    duplicate?: EnquiryPhoneCheck["duplicate"];
+  } | null>(null);
   const [currentUser, setCurrentUser] = useState<{
     id?: string | null;
     role?: string | null;
@@ -217,6 +224,28 @@ export function EnquiryFormDialog({
     },
   });
 
+  const phone = form.watch("phone").trim();
+  const duplicatePhone = open && !isEditMode && phoneCheck?.phone === phone && phoneCheck.status === "duplicate";
+
+  useEffect(() => {
+    setPhoneCheck(null);
+    if (!open || isEditMode || phone.length < 10 || phone.length > 15) return;
+    let active = true;
+    setPhoneCheck({ phone, status: "checking" });
+    const timer = setTimeout(async () => {
+      try {
+        const result = await checkEnquiryPhone(phone);
+        if (active) setPhoneCheck({ phone, status: result.exists ? "duplicate" : "available", duplicate: result.duplicate });
+      } catch {
+        if (active) setPhoneCheck({ phone, status: "failed" });
+      }
+    }, 350);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [phone, open, isEditMode]);
+
   // Update form values when enquiry changes (for edit mode) or when user data loads
   useEffect(() => {
     const shouldReset = enquiry && isEditMode;
@@ -272,7 +301,7 @@ export function EnquiryFormDialog({
   }, [open, passedBranches]);
 
   const onSubmit = async (data: EnquiryFormData) => {
-    if (isExecuting) return;
+    if (isExecuting || duplicatePhone) return;
     setIsExecuting(true);
 
     // Use user's branch if they have one and no branch is selected
@@ -448,8 +477,30 @@ export function EnquiryFormDialog({
                       <FormItem>
                         <FormLabel>Phone Number *</FormLabel>
                         <FormControl>
-                          <Input placeholder="Enter phone number" {...field} />
+                          <Input placeholder="Enter phone number" {...field} aria-invalid={duplicatePhone || undefined} />
                         </FormControl>
+                        {duplicatePhone && (
+                          <div role="alert" className="text-sm font-medium text-destructive">
+                            number already exists as &quot;
+                            {phoneCheck?.duplicate && (
+                              <Link
+                                href={`/enquiries/${encodeURIComponent(phoneCheck.duplicate.id)}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="underline underline-offset-4"
+                              >
+                                {phoneCheck.duplicate.customerName}
+                              </Link>
+                            )}
+                            &quot;
+                          </div>
+                        )}
+                        {!isEditMode && phoneCheck?.phone === phone && phoneCheck.status === "checking" && (
+                          <p role="status" className="text-sm text-muted-foreground">Checking phone number…</p>
+                        )}
+                        {!isEditMode && phoneCheck?.phone === phone && phoneCheck.status === "failed" && (
+                          <p role="status" className="text-sm text-muted-foreground">Unable to check now. The number will be checked when saving.</p>
+                        )}
                         <FormMessage />
                       </FormItem>
                     )}
@@ -835,7 +886,7 @@ export function EnquiryFormDialog({
                   >
                     Cancel
                   </Button>
-                  <Button type="submit" disabled={isExecuting}>
+                  <Button type="submit" disabled={isExecuting || duplicatePhone}>
                     {isExecuting
                       ? isEditMode
                         ? "Updating..."

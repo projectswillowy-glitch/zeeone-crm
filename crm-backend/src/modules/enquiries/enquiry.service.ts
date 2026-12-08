@@ -1,9 +1,21 @@
 import { PrismaClient, Prisma, NotificationType } from '@prisma/client';
-import { BadRequestError, ForbiddenError, NotFoundError } from '../../errors/app-error.js';
+import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../../errors/app-error.js';
+import { enquiryPhoneExists, findDuplicateEnquiry } from './enquiry.repository.js';
 import { ChangeEnquiryStatusInput, CreateEnquiryInput, EnquiryFilterInput, UpdateEnquiryInput } from './enquiry.schema.js';
 import { isSiteSurveyDone } from '../site-survey-alerts/site-survey.js';
 export class EnquiryService {
     constructor(private prisma: PrismaClient | Prisma.TransactionClient) { }
+    async checkPhone(phone: string) {
+        const enquiry = await findDuplicateEnquiry(this.prisma, phone.trim());
+        return {
+            exists: enquiry !== null,
+            duplicate: enquiry ? {
+                id: enquiry.id,
+                customerName: enquiry.candidateName,
+                assignedToName: enquiry.assignedTo?.name ?? null,
+            } : null,
+        };
+    }
     async listEnquiries(filters: EnquiryFilterInput, user: {
         id: string;
         role: string | null;
@@ -147,6 +159,11 @@ export class EnquiryService {
         if (!branchId)
             throw new BadRequestError('Branch is required');
 
+        const phone = input.phone.trim();
+        if (await enquiryPhoneExists(this.prisma, phone)) {
+            throw new ConflictError('An enquiry with this phone number already exists');
+        }
+
         const preferredCourseId = input.preferredCourseId?.trim() || null;
         const serviceId = input.serviceId?.trim() || null;
         const sourceId = input.sourceId?.trim() || null;
@@ -161,6 +178,7 @@ export class EnquiryService {
             data: {
                 ...input,
                 branchId,
+                phone,
                 email: input.email?.trim() || null,
                 contact2: input.contact2?.trim() || null,
                 address: input.address?.trim() || null,

@@ -10,6 +10,41 @@ export const enquiryRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.get('/', EnquiryController.listEnquiries);
   fastify.get('/:id', EnquiryController.getEnquiry);
   fastify.post('/', EnquiryController.createEnquiry);
+  fastify.post('/check-phone', {
+    schema: {
+      body: {
+        type: 'object', required: ['phone'], additionalProperties: false,
+        properties: { phone: { type: 'string', minLength: 10, maxLength: 15 } },
+      },
+      response: {
+        200: {
+          type: 'object', required: ['success', 'data'],
+          properties: {
+            success: { type: 'boolean' },
+            data: {
+              type: 'object', required: ['exists', 'duplicate'],
+              properties: {
+                exists: { type: 'boolean' },
+                duplicate: {
+                  anyOf: [
+                    { type: 'null' },
+                    {
+                      type: 'object', required: ['id', 'customerName', 'assignedToName'],
+                      properties: {
+                        id: { type: 'string' },
+                        customerName: { type: 'string' },
+                        assignedToName: { type: ['string', 'null'] },
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  }, EnquiryController.checkPhone);
   fastify.patch('/:id', EnquiryController.updateEnquiry);
   fastify.delete('/:id', EnquiryController.deleteEnquiry);
 
