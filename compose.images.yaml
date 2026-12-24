@@ -1,0 +1,9 @@
+services:
+  backend:
+    build: !reset null
+    image: ${CRM_BACKEND_IMAGE:?Missing backend release image}
+    restart: unless-stopped
+  frontend:
+    build: !reset null
+    image: ${CRM_FRONTEND_IMAGE:?Missing frontend release image}
+    restart: unless-stopped
