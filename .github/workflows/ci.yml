@@ -1,0 +1,133 @@
+name: CRM CI/CD
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.app.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        app:
+          - name: Backend
+            directory: crm-backend
+            test: test
+          - name: Frontend
+            directory: crm.elevate.com
+            test: test:auth
+    defaults:
+      run:
+        working-directory: ${{ matrix.app.directory }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Install pnpm
+        run: npm install --global pnpm@12.15.0
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build
+        env:
+          POSTGRES_PRISMA_DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/crm
+          BACKEND_INTERNAL_URL: http://backend:5000
+          NEXT_PUBLIC_API_URL: /api/v1
+        run: pnpm build
+      - name: Run tests
+        run: pnpm run ${{ matrix.app.test }}
+
+  publish:
+    name: Publish both Docker images
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      backend: ${{ steps.images.outputs.backend }}
+      frontend: ${{ steps.images.outputs.frontend }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build and publish commit-tagged images to GHCR
+        id: images
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          registry="ghcr.io/${GITHUB_REPOSITORY,,}"
+          publish() {
+            local app="$1" context="$2" metadata="$RUNNER_TEMP/$1.json"
+            docker buildx build --push --platform linux/amd64 \
+              --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              --tag "$registry-$app:$GITHUB_SHA" --metadata-file "$metadata" "$context"
+            digest=$(jq -er '."containerimage.digest"' "$metadata")
+            echo "$app=$digest" >> "$GITHUB_OUTPUT"
+          }
+          publish backend crm-backend
+          publish frontend crm.elevate.com
+
+  deploy:
+    name: Deploy to VPS
+    needs: publish
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    environment: production
+    concurrency:
+      group: zeeone-production
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Check that this is still the latest main commit
+        id: head
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          main_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [[ "$main_sha" != "$GITHUB_SHA" ]]; then
+            echo "A newer commit is on main. Skipping this release."
+            echo "superseded=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Pull the verified image pair and check HTTPS
+        if: steps.head.outputs.superseded != 'true'
+        env:
+          BACKEND_DIGEST: ${{ needs.publish.outputs.backend }}
+          FRONTEND_DIGEST: ${{ needs.publish.outputs.frontend }}
+          GH_TOKEN: ${{ github.token }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_HOST_KEY: ${{ secrets.VPS_HOST_KEY }}
+          VPS_DEPLOY_KEY: ${{ secrets.VPS_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          : "${VPS_HOST:?Missing VPS_HOST}" "${VPS_HOST_KEY:?Missing VPS_HOST_KEY}" "${VPS_DEPLOY_KEY:?Missing VPS_DEPLOY_KEY}"
+          umask 077
+          key="$RUNNER_TEMP/ssh_key"
+          hosts="$RUNNER_TEMP/known_hosts"
+          trap 'rm -f "$key" "$hosts"' EXIT
+          printf '%s\n' "$VPS_DEPLOY_KEY" | tr -d '\r' > "$key"
+          printf 'zeeone-vps %s\n' "$VPS_HOST_KEY" > "$hosts"
+          printf '%s\n' "$BACKEND_DIGEST" "$FRONTEND_DIGEST" "$GITHUB_ACTOR" "$GH_TOKEN" |
+            ssh -T -o BatchMode=yes -o ConnectTimeout=20 -o IdentitiesOnly=yes \
+              -o HostKeyAlias=zeeone-vps -o StrictHostKeyChecking=yes \
+              -o UserKnownHostsFile="$hosts" -i "$key" "crm-deploy@$VPS_HOST"
