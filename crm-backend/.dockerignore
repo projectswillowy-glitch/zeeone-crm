@@ -1,0 +1,12 @@
+*
+!Dockerfile
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!.npmrc
+!tsconfig.json
+!prisma/
+prisma/*
+!prisma/schema.prisma
+!src/
+!api/

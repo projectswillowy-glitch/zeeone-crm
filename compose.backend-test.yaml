@@ -1,0 +1,16 @@
+services:
+  backend:
+    build: ./crm-backend
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env.backend-test
+    environment:
+      FRONTEND_URL: http://localhost:3000
+      BACKEND_URL: http://backend:5000
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:5000/health/ready').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 15s
