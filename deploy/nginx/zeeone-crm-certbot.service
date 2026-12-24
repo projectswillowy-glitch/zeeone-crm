@@ -1,0 +1,10 @@
+[Unit]
+Description=Renew the Zeeone CRM TLS certificate
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /opt/zeeone-crm/source/deploy/nginx-compose.sh run --rm --no-deps -T certbot renew --quiet
+ExecStart=/bin/sh /opt/zeeone-crm/source/deploy/nginx-compose.sh exec -T nginx nginx -s reload

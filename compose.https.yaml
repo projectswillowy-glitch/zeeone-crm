@@ -1,0 +1,41 @@
+services:
+  backend:
+    env_file: !override
+      - path: .env.backend-https
+        required: false
+    environment:
+      FRONTEND_URL: https://${CRM_DOMAIN:?Set CRM_DOMAIN in the VPS domain env file}
+      BACKEND_URL: https://${CRM_DOMAIN:?Set CRM_DOMAIN in the VPS domain env file}
+
+  nginx:
+    image: nginx:stable-alpine
+    restart: unless-stopped
+    depends_on:
+      frontend:
+        condition: service_healthy
+    environment:
+      CRM_DOMAIN: ${CRM_DOMAIN:?Set CRM_DOMAIN in the VPS domain env file}
+      NGINX_ENVSUBST_FILTER: '^CRM_DOMAIN$$'
+    ports:
+      - '80:80'
+      - '443:443'
+    volumes:
+      - type: bind
+        source: ${CRM_NGINX_TEMPLATE:-./deploy/nginx/https.conf.template}
+        target: /etc/nginx/templates/default.conf.template
+        read_only: true
+        bind:
+          create_host_path: false
+      - certificates:/etc/letsencrypt:ro
+      - acme-webroot:/var/www/acme:ro
+
+  certbot:
+    image: certbot/certbot:latest
+    profiles: [tls]
+    volumes:
+      - certificates:/etc/letsencrypt
+      - acme-webroot:/var/www/acme
+
+volumes:
+  certificates:
+  acme-webroot:
